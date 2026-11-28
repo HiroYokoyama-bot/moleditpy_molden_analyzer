@@ -25,7 +25,7 @@ _PKG = os.path.normpath(
 # reason in the commit message. Was 212 before the 3.12.2 narrowing pass, 50
 # before the 4.0.0 narrow-or-justify pass, 46 before the cancellable NMR
 # coupling simulation.
-_MAX_BROAD_HANDLERS = 45
+_MAX_BROAD_HANDLERS = 25
 
 # A surviving broad handler must name one of these on the `except` line or
 # the line above it (see test_broad_handlers_carry_a_reason_category).
@@ -40,10 +40,7 @@ _REASON_CATEGORIES = (
 # name its types. Verified bit-identical over the 19 sample outputs.
 _FULLY_NARROWED = {
     "parser.py",
-    "parser_structure.py",
-    "parser_electronic.py",
-    "parser_properties.py",
-    "parser_spectra.py",
+    "xyz.py",
 }
 
 

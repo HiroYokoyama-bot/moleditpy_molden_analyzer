@@ -116,7 +116,7 @@ class _GuiCase(unittest.TestCase):
         self.tmp = self._tmp.name
         self.addCleanup(self._tmp.cleanup)
 
-        self.path = os.path.join(self.tmp, "job.out")
+        self.path = os.path.join(self.tmp, "job.molden")
         with open(self.path, "w", encoding="utf-8") as fh:
             fh.write("ORCA output\n")
 
@@ -292,7 +292,7 @@ def _deferred():
 
 class TestDragAndDrop(_GuiCase):
     def test_an_output_file_is_accepted(self):
-        ev = _drop_event([os.path.join(self.tmp, "other.out")])
+        ev = _drop_event([os.path.join(self.tmp, "other.molden")])
         self.dlg.dragEnterEvent(ev)
         ev.setDropAction.assert_called_once_with(G.Qt.DropAction.CopyAction)
         ev.accept.assert_called_once()
@@ -314,7 +314,7 @@ class TestDragAndDrop(_GuiCase):
         ev.ignore.assert_called_once()
 
     def test_moving_a_drag_judges_it_as_on_entry(self):
-        accepted = _drop_event([os.path.join(self.tmp, "other.out")])
+        accepted = _drop_event([os.path.join(self.tmp, "other.molden")])
         self.dlg.dragMoveEvent(accepted)
         accepted.accept.assert_called_once()
         refused = _drop_event([os.path.join(self.tmp, "notes.txt")])
@@ -322,7 +322,7 @@ class TestDragAndDrop(_GuiCase):
         refused.ignore.assert_called_once()
 
     def test_dropping_an_output_file_loads_it(self):
-        target = os.path.join(self.tmp, "dropped.out")
+        target = os.path.join(self.tmp, "dropped.molden")
         with open(target, "w", encoding="utf-8") as fh:
             fh.write("x")
         with patch.object(self.dlg, "load_file") as load, _deferred() as run:
@@ -344,8 +344,8 @@ class TestDragAndDrop(_GuiCase):
         load.assert_not_called()
 
     def test_only_the_first_usable_item_is_taken(self):
-        first = os.path.join(self.tmp, "a.out")
-        second = os.path.join(self.tmp, "b.out")
+        first = os.path.join(self.tmp, "a.molden")
+        second = os.path.join(self.tmp, "b.molden")
         for p in (first, second):
             with open(p, "w", encoding="utf-8") as fh:
                 fh.write("x")
@@ -355,7 +355,7 @@ class TestDragAndDrop(_GuiCase):
         load.assert_called_once_with(first)
 
     def test_a_drop_is_answered_as_a_copy_before_anything_opens(self):
-        target = os.path.join(self.tmp, "copy.out")
+        target = os.path.join(self.tmp, "copy.molden")
         with open(target, "w", encoding="utf-8") as fh:
             fh.write("x")
         ev = _drop_event([target])
@@ -388,7 +388,7 @@ class TestDragAndDrop(_GuiCase):
 
 
 class TestDirectoryPicker(_GuiCase):
-    def _picker(self, names=("a.out", "b.out")):
+    def _picker(self, names=("a.molden", "b.molden")):
         return G._DirectoryFilePicker(self.dlg, self.tmp, list(names))
 
     def test_every_file_is_listed(self):
@@ -403,7 +403,7 @@ class TestDirectoryPicker(_GuiCase):
         picker = self._picker()
         item = picker._list.item(1)
         self.assertEqual(
-            item.data(G.Qt.ItemDataRole.UserRole), os.path.join(self.tmp, "b.out")
+            item.data(G.Qt.ItemDataRole.UserRole), os.path.join(self.tmp, "b.molden")
         )
 
     def test_an_empty_directory_preselects_nothing(self):
@@ -417,10 +417,10 @@ class TestDirectoryPicker(_GuiCase):
     def test_double_clicking_an_entry_chooses_it(self):
         picker = self._picker()
         item = MagicMock()
-        item.data.return_value = os.path.join(self.tmp, "b.out")
+        item.data.return_value = os.path.join(self.tmp, "b.molden")
         with patch.object(picker, "accept"):
             picker._accept_item(item)
-        self.assertEqual(picker.selected_path, os.path.join(self.tmp, "b.out"))
+        self.assertEqual(picker.selected_path, os.path.join(self.tmp, "b.molden"))
 
     def test_confirming_takes_the_highlighted_entry(self):
         picker = self._picker()
@@ -428,7 +428,7 @@ class TestDirectoryPicker(_GuiCase):
         with patch.object(picker, "accept") as accept:
             picker._accept_selection()
         accept.assert_called_once()
-        self.assertEqual(picker.selected_path, os.path.join(self.tmp, "b.out"))
+        self.assertEqual(picker.selected_path, os.path.join(self.tmp, "b.molden"))
 
     def test_confirming_with_nothing_highlighted_chooses_nothing(self):
         picker = self._picker()

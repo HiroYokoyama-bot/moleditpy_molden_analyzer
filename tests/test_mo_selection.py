@@ -48,7 +48,10 @@ class _MOCase(unittest.TestCase):
         self.out = os.path.join(self.tmp, "job.out")
         self.host = MagicMock()
         self.host.parser.filename = self.out
-        self.host.parser.data = {"mo_coeffs": {"1": {"coeffs": [0.1, 0.2]}}}
+        self.host.parser.data = {
+            "mo_coeffs": {"1": {"coeffs": [0.1, 0.2]}},
+            "basis_set_shells": [{"l": 0, "exps": [1.0], "coeffs": [1.0]}],
+        }
         self.host.file_path = self.out
 
         self.dlg = M.MODialog(self.host, _mos(), result_dir=self.tmp)
@@ -117,12 +120,18 @@ class TestVisualiseGating(_MOCase):
         self.dlg.on_selection_changed()
         self.assertIn("No coefficients", self.dlg.btn_vis.toolTip())
 
-    def test_missing_coefficients_surface_the_required_keywords(self):
+    def test_missing_coefficients_are_explained(self):
         self._select(2)
         self.dlg.on_selection_changed()
         self.assertTrue(self.dlg.lbl_warning.isVisible())
-        self.assertIn("Print[P_Basis]", self.dlg.lbl_warning.text())
-        self.assertTrue(self.dlg.btn_copy_input.isVisible())
+        self.assertIn("[MO]", self.dlg.lbl_warning.text())
+
+    def test_a_file_without_a_basis_cannot_be_drawn(self):
+        self.host.parser.data["basis_set_shells"] = []
+        self._select(1)
+        self.dlg.on_selection_changed()
+        self.assertFalse(self.dlg.btn_vis.isEnabled())
+        self.assertIn("[GTO]", self.dlg.lbl_warning.text())
 
     def test_the_hint_is_hidden_once_coefficients_are_present(self):
         self._select(2)

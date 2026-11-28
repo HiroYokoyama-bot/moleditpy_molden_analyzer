@@ -213,7 +213,6 @@ class TestStatusLabelSuffix(unittest.TestCase):
 
     def test_imaginary_modes_shown_and_orange(self):
         data = {
-            "termination_status": "Terminated normally",
             "frequencies": [{"freq": 0.0}, {"freq": -123.45}],
         }
         dlg = self._make_dialog_with_data(data)
@@ -225,7 +224,6 @@ class TestStatusLabelSuffix(unittest.TestCase):
 
     def test_clean_freqs_no_suffix_and_green(self):
         data = {
-            "termination_status": "Terminated normally",
             "frequencies": [{"freq": 100.0}, {"freq": 200.0}],
         }
         dlg = self._make_dialog_with_data(data)
@@ -233,7 +231,7 @@ class TestStatusLabelSuffix(unittest.TestCase):
         text = dlg.lbl_status.setText.call_args[0][0]
         style = dlg.lbl_status.setStyleSheet.call_args[0][0]
         self.assertNotIn("imaginary", text)
-        self.assertEqual(text, "Status: Terminated normally")
+        self.assertEqual(text, "2 modes")
         self.assertIn("#28a745", style)
 
 

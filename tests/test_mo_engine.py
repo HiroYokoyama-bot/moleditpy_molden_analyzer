@@ -338,23 +338,25 @@ class TestBasisSetEngine(unittest.TestCase):
         vals = eng.evaluate_mo_on_grid(0, pts, np.array([1.0]))
         self.assertAlmostEqual(vals[1] / vals[0], math.exp(-alpha * 1.5**2), places=8)
 
-    def test_p_shell_order_pz_px_py(self):
+    def test_p_shell_order_px_py_pz(self):
+        """Molden orders p components x, y, z."""
         eng = BasisSetEngine([{**_s_shell(), "type": 1}])
-        pt_z = np.array([[0.0, 0.0, 0.7]])
-        pt_x = np.array([[0.7, 0.0, 0.0]])
-        # Component 0 = pz: nonzero along z, zero along x
-        c_pz = np.array([1.0, 0.0, 0.0])
-        self.assertGreater(eng.evaluate_mo_on_grid(0, pt_z, c_pz)[0], 0.0)
-        self.assertAlmostEqual(eng.evaluate_mo_on_grid(0, pt_x, c_pz)[0], 0.0)
-        # Component 1 = px: nonzero along x, zero along z
-        c_px = np.array([0.0, 1.0, 0.0])
-        self.assertGreater(eng.evaluate_mo_on_grid(0, pt_x, c_px)[0], 0.0)
-        self.assertAlmostEqual(eng.evaluate_mo_on_grid(0, pt_z, c_px)[0], 0.0)
+        axes = np.eye(3) * 0.7
+        for comp in range(3):
+            coeffs = np.zeros(3)
+            coeffs[comp] = 1.0
+            for axis in range(3):
+                val = eng.evaluate_mo_on_grid(0, axes[axis : axis + 1], coeffs)[0]
+                if axis == comp:
+                    self.assertGreater(val, 0.0)
+                else:
+                    self.assertAlmostEqual(val, 0.0)
 
     def test_p_orbital_antisymmetric(self):
         eng = BasisSetEngine([{**_s_shell(), "type": 1}])
         pts = np.array([[0.0, 0.0, 0.9], [0.0, 0.0, -0.9]])
-        vals = eng.evaluate_mo_on_grid(0, pts, np.array([1.0, 0.0, 0.0]))
+        vals = eng.evaluate_mo_on_grid(0, pts, np.array([0.0, 0.0, 1.0]))
+        self.assertGreater(abs(vals[0]), 0.0)
         self.assertAlmostEqual(vals[0], -vals[1], places=10)
 
     def test_shell_centered_off_origin(self):

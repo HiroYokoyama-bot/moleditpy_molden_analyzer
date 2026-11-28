@@ -231,69 +231,6 @@ class TestAboutMenu(unittest.TestCase):
                 mock_get.assert_not_called()
                 dlg.open_directory.assert_called_once()
 
-    def test_show_convergence_graph_direct(self):
-        """Test that show_convergence_graph_direct opens the graph dialog."""
-        from unittest.mock import patch
-
-        parser = MoldenParser()
-        parser.data["scan_steps"] = [{"convergence": {"rms gradient": 0.001}}]
-        ctx = MagicMock()
-        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
-
-        with _patch_gui("ConvergenceGraphDialog") as mock_graph_dlg:
-            dlg.show_convergence_graph_direct()
-            mock_graph_dlg.assert_called_once()
-            mock_graph_dlg.return_value.show.assert_called_once()
-
-    def test_show_forces_no_shift(self):
-        """Test that show_forces opens ForceViewerDialog when Shift is not pressed."""
-        from unittest.mock import patch
-        from molden_analyzer.gui import Qt
-
-        no_mod = Qt.KeyboardModifier.NoModifier
-
-        if hasattr(no_mod, "mock_add_spec") or "Mock" in type(no_mod).__name__:
-            no_mod.__and__ = MagicMock(return_value=0)
-
-        parser = MoldenParser()
-        parser.data["gradients"] = [{"atom_idx": 0, "vector": [0.0, 0.0, 0.0]}]
-        ctx = MagicMock()
-        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
-
-        with _patch_gui(
-            "QApplication.keyboardModifiers",
-            return_value=no_mod,
-        ):
-            with _patch_gui("ForceViewerDialog") as mock_force_dlg:
-                dlg.show_forces()
-                mock_force_dlg.assert_called_once()
-
-    def test_show_forces_with_shift(self):
-        """Test that show_forces opens ConvergenceGraphDialog directly when Shift is pressed."""
-        from unittest.mock import patch
-        from molden_analyzer.gui import Qt
-
-        shift_mod = Qt.KeyboardModifier.ShiftModifier
-
-        if hasattr(shift_mod, "mock_add_spec") or "Mock" in type(shift_mod).__name__:
-            shift_mod.__and__ = MagicMock(return_value=1)
-
-        parser = MoldenParser()
-        parser.data["gradients"] = [{"atom_idx": 0, "vector": [0.0, 0.0, 0.0]}]
-        parser.data["scan_steps"] = [{"convergence": {"rms gradient": 0.001}}]
-        ctx = MagicMock()
-        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
-
-        with _patch_gui(
-            "QApplication.keyboardModifiers",
-            return_value=shift_mod,
-        ):
-            with _patch_gui(
-                "ConvergenceGraphDialog"
-            ) as mock_graph_dlg:
-                dlg.show_forces()
-                mock_graph_dlg.assert_called_once()
-
     def test_open_directory_path_single_file(self):
         """Test that _open_directory_path loads the file directly if only one is found."""
         from unittest.mock import patch

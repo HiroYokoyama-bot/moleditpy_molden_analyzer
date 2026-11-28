@@ -206,7 +206,7 @@ class TestDetermineBondsWithoutDummies(unittest.TestCase):
 import tempfile  # noqa: E402
 
 
-class TestListOrcaOutputFiles(unittest.TestCase):
+class TestListMoldenFiles(unittest.TestCase):
     """Tests for list_molden_files() — pure Python, no RDKit or Qt needed."""
 
     def _make_dir(self, filenames):
@@ -216,21 +216,25 @@ class TestListOrcaOutputFiles(unittest.TestCase):
             open(os.path.join(d, name), "w").close()
         return d
 
-    def test_returns_only_out_files(self):
-        d = self._make_dir(["job.out", "job.inp", "job.xyz", "result.out"])
+    def test_returns_only_molden_files(self):
+        d = self._make_dir(
+            ["job.out", "job.molden", "job.molden.input", "molden.input", "a.mold", "x.input"]
+        )
         result = list_molden_files(d)
-        self.assertEqual(result, ["job.out", "result.out"])
+        self.assertEqual(
+            result, ["a.mold", "job.molden", "job.molden.input", "molden.input"]
+        )
 
     def test_case_insensitive(self):
-        d = self._make_dir(["A.OUT", "b.Out", "c.out"])
+        d = self._make_dir(["A.MOLDEN", "b.Molden", "c.molden"])
         result = list_molden_files(d)
         self.assertEqual(len(result), 3)
-        self.assertIn("A.OUT", result)
+        self.assertIn("A.MOLDEN", result)
 
     def test_sorted_alphabetically(self):
-        d = self._make_dir(["z.out", "a.out", "m.out"])
+        d = self._make_dir(["z.molden", "a.molden", "m.molden"])
         result = list_molden_files(d)
-        self.assertEqual(result, ["a.out", "m.out", "z.out"])
+        self.assertEqual(result, ["a.molden", "m.molden", "z.molden"])
 
     def test_empty_directory_returns_empty_list(self):
         d = self._make_dir([])
@@ -283,7 +287,7 @@ class _FakeContext:
 
 
 class TestSyncMainWindowFile(unittest.TestCase):
-    """The main window must name the loaded ORCA file, as it does its own."""
+    """The main window must name the loaded Molden file, as it does its own."""
 
     def setUp(self):
         self.mw = _FakeHost()

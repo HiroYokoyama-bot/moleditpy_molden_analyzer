@@ -140,6 +140,18 @@ class TestMOPresets(_MOCase):
         self.assertIn("Default", self.dlg.presets)
 
 
+def _frequencies():
+    trivial = [
+        {"freq": v, "ir": 0.0, "raman": 0.0, "vector": [[0.0, 0.0, 0.0]] * 3}
+        for v in (0.01, 0.02, 0.03, 0.04, 0.05, 0.06)
+    ]
+    real = [
+        {"freq": 1600.0, "ir": 55.0, "raman": 3.0, "vector": [[0.0, 0.1, 0.0]] * 3},
+        {"freq": 3200.0, "ir": 5.0, "raman": 9.0, "vector": [[0.0, 0.0, 0.1]] * 3},
+    ]
+    return trivial + real
+
+
 class _FreqCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -204,15 +216,3 @@ class TestFreqModeSelection(_FreqCase):
 # ---------------------------------------------------------------------------
 # ChargeDialog custom colour schemes
 # ---------------------------------------------------------------------------
-
-
-def _charges():
-    return {
-        "Mulliken": [
-            {"atom_idx": 0, "atom_sym": "O", "charge": -0.42, "spin": 0.0},
-            {"atom_idx": 1, "atom_sym": "H", "charge": 0.21, "spin": 0.0},
-        ]
-    }
-
-if __name__ == "__main__":
-    unittest.main()

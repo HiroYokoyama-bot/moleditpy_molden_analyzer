@@ -276,6 +276,35 @@ class TestChargeAndMultiplicityAreNotEstimated(unittest.TestCase):
         self.assertIsNone(data["mult"])
 
 
+class TestMalformedInputRobustness(unittest.TestCase):
+    """Regressions from the independent re-audit: corrupt files must not
+    hang, crash, or silently corrupt the parse."""
+
+    TRAJ_HEAD = """[Molden Format]
+[Atoms] Angs
+H 1 1 0.0 0.0 0.0
+H 2 1 0.74 0.0 0.0
+[GEOMETRIES] XYZ
+"""
+
+    def test_negative_frame_count_does_not_hang(self):
+        text = self.TRAJ_HEAD + "-3\nH 0.0 0.0 0.0\n2\ngood\nH 0.0 0.0 0.0\nH 0.74 0.0 0.0\n"
+        data = _parse(text)
+        self.assertEqual(len(data["scan_steps"]), 1)
+        self.assertEqual(data["scan_steps"][0]["atoms"], ["H", "H"])
+
+    def test_short_frame_does_not_eat_the_next_frame(self):
+        text = self.TRAJ_HEAD + (
+            "3\nbad\nH 0.0 0.0 0.0\nH 0.0 0.0 1.0\n"
+            "2\ngood\nH 0.0 0.0 0.0\nH 0.74 0.0 0.0\n"
+        )
+        data = _parse(text)
+        self.assertEqual(len(data["scan_steps"]), 1)
+        step = data["scan_steps"][0]
+        self.assertEqual(step["atoms"], ["H", "H"])
+        self.assertEqual(step["coords"], [[0.0, 0.0, 0.0], [0.74, 0.0, 0.0]])
+
+
 class TestLooksLikeMolden(unittest.TestCase):
     def test_headers(self):
         self.assertTrue(P.looks_like_molden(WATER_AU))

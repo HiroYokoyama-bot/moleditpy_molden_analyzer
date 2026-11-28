@@ -669,17 +669,43 @@ class MoldenParser:
                 except ValueError:
                     i += 1
                     continue
+                if count <= 0:
+                    # A non-positive count cannot start a frame; advancing
+                    # by 2 + count would move the index backwards (or not
+                    # at all) and loop forever on a corrupt file.
+                    logging.warning(
+                        "Molden: ignoring invalid [GEOMETRIES] atom count %r",
+                        s.split()[0],
+                    )
+                    i += 1
+                    continue
                 atoms, coords = [], []
+                valid = True
                 for row in body[i + 2 : i + 2 + count]:
                     parts = row.split()
+                    if len(parts) < 4:
+                        valid = False
+                        break
                     try:
-                        coords.append([_to_float(p) for p in parts[1:4]])
-                    except (IndexError, ValueError):
+                        xyz = [_to_float(p) for p in parts[1:4]]
+                    except ValueError:
+                        valid = False
                         break
                     atoms.append(_element_symbol(parts[0], None))
-                if len(atoms) == count:
+                    coords.append(xyz)
+                if valid and len(atoms) == count:
                     frames.append((atoms, coords))
-                i += 2 + count
+                    i += 2 + count
+                else:
+                    # Malformed frame: resync one line at a time instead of
+                    # trusting the declared count, so a following intact
+                    # frame is still found instead of being eaten as rows.
+                    logging.warning(
+                        "Molden: skipping malformed [GEOMETRIES] frame at "
+                        "body line %d",
+                        i,
+                    )
+                    i += 1
 
         steps = []
         for k, (atoms, coords) in enumerate(frames):

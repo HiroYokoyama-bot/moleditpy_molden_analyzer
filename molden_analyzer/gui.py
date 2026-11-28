@@ -218,7 +218,7 @@ class MoldenAnalyzerDialog(QDialog):
         self.context = context
 
         self.setWindowTitle(f"Molden Analyzer (v{PLUGIN_VERSION})")
-        self.resize(450, 600)
+        self.resize(450, 420)
         self.setAcceptDrops(True)  # enable folder/file drag-and-drop
         self._positioned = False
         self.init_ui()

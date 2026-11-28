@@ -976,7 +976,7 @@ class MoldenAnalyzerDialog(QDialog):
                 self.freq_dlg, "is_playing", False
             )
             if not (_traj_playing or _freq_playing):
-                charge = self.parser.data.get("charge", 0)
+                charge = self.parser.data.get("charge")
                 # determine_bonds_without_dummies excludes dummy ('*') atoms
                 # from the sub-molecule passed to RDKit, preventing crashes
                 # when QM point charges or ghost atoms are present.
@@ -1080,7 +1080,7 @@ class MoldenAnalyzerDialog(QDialog):
             return
         if getattr(self, "traj_dlg", None) is not None and self.traj_dlg is not None:
             self.traj_dlg.close()
-        charge = self.parser.data.get("charge", 0)
+        charge = self.parser.data.get("charge")
         base_dir = os.path.dirname(self.file_path) if self.file_path else None
         self.traj_dlg = TrajectoryResultDialog(
             self.mw,

@@ -66,7 +66,7 @@ class TrajectoryResultDialog(QDialog):
         self,
         gl_widget,
         steps,
-        charge=0,
+        charge=None,
         title="Trajectory Analysis",
         base_dir=None,
         output_path=None,

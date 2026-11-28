@@ -305,6 +305,17 @@ H 2 1 0.74 0.0 0.0
         self.assertEqual(step["coords"], [[0.0, 0.0, 0.0], [0.74, 0.0, 0.0]])
 
 
+    def test_unreadable_mo_header_values_do_not_crash(self):
+        text = WATER_AU.replace("Ene= -0.5", "Ene= abc").replace(
+            "Occup= 2.0", "Occup= x", 1
+        )
+        data = _parse(text)
+        first = data["orbital_energies"][0]
+        self.assertEqual(first["energy"], 0.0)
+        self.assertEqual(first["occupation"], 0.0)
+        self.assertEqual(len(data["orbital_energies"]), 2)
+
+
 class TestLooksLikeMolden(unittest.TestCase):
     def test_headers(self):
         self.assertTrue(P.looks_like_molden(WATER_AU))

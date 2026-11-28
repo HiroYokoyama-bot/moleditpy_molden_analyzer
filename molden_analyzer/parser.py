@@ -496,11 +496,25 @@ class MoldenParser:
                 if key == "sym":
                     cur["sym"] = val
                 elif key == "ene":
-                    cur["energy"] = _to_float(val)
+                    try:
+                        cur["energy"] = _to_float(val)
+                    except ValueError:
+                        logging.warning(
+                            "Molden: unreadable [MO] energy value %r; "
+                            "keeping 0.0",
+                            val,
+                        )
                 elif key == "spin":
                     cur["spin"] = "beta" if val.lower().startswith("b") else "alpha"
                 elif key == "occup":
-                    cur["occ"] = _to_float(val)
+                    try:
+                        cur["occ"] = _to_float(val)
+                    except ValueError:
+                        logging.warning(
+                            "Molden: unreadable [MO] occupation value %r; "
+                            "keeping 0.0",
+                            val,
+                        )
                 continue
             parts = s.split()
             if cur is None or len(parts) < 2:

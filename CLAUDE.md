@@ -4,38 +4,39 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-A MoleditPy plugin that parses ORCA quantum-chemistry output (`.out`) and
-presents it as analysis dialogs — MO visualisation, vibrational modes, NMR,
-TD-DFT, charges, forces, trajectories. PySide6 for the UI, pyvista for the 3D
+A MoleditPy plugin that parses Molden files (`.molden`, `.molden.input`,
+`.mold`) and presents them as analysis dialogs — MO visualisation,
+vibrational modes, and geometry steps. Molden files are written by many
+programs (ORCA via `orca_2mkl`, Psi4, PySCF, Molpro, xtb, Turbomole, …);
+the parser reports only what the file records. In particular a Molden
+file records neither the charge nor the multiplicity, and the parser
+does **not** estimate them: `data["charge"]` and `data["mult"]` stay
+`None`, the CLI reports them as unknown, and bond orders are not
+assigned for an invented charge. PySide6 for the UI, pyvista for the 3D
 viewer, matplotlib for plots, rdkit for molecule handling.
 
-`orca_result_analyzer/` is the whole plugin; there is no `src/` layout. It ships
-as a zip of that directory.
+`molden_analyzer/` is the whole plugin; there is no `src/` layout. It ships
+as a zip of that directory. The plugin started as a copy of the ORCA Result
+Analyzer; everything ORCA-output-specific (NMR, TD-DFT, charges, forces,
+SCF, thermal, NBO) was removed, and `parser.py` is a new Molden reader.
 
 ## Layout
 
 - `__init__.py` — plugin entry points (`initialize`, `run`) and the
   `PLUGIN_VERSION` constant. Registers windows through the host's context
   registry rather than holding references itself.
-- `parser.py` — `OrcaParser` itself: `__init__`, `load_from_memory`, `parse_all`.
-  The ~30 `parse_*` methods live in four mixins it inherits —
-  `parser_structure.py` (geometry, trajectory, gradients, scans),
-  `parser_electronic.py` (MO coefficients, orbital energies, basis, SCF trace),
-  `parser_properties.py` (dipole, charges, NBO, Mayer, energy components) and
-  `parser_spectra.py` (NMR, TD-DFT, thermochemistry, frequencies). They all
-  fill one `self.data` dict; every dialog reads from that dict. A new ORCA
-  block means a new `parse_*` method in the matching mixin, called from
-  `parse_all()`. Ordering there matters — gradients are parsed before the
-  trajectory so they can be linked to it. All five modules are listed in
-  `tests/test_exception_policy.py`'s `_FULLY_NARROWED`: no broad `except` is
-  allowed in any of them.
-- `gui.py` — `OrcaResultAnalyzerDialog`, the main window. Owns the file loading,
+- `parser.py` — `MoldenParser` itself: `__init__`, `load_from_memory`,
+  `parse_all`. The `parse_*` steps listed in `PARSE_STEPS` (atoms, basis
+  set, MO coefficients, frequencies, geometry steps) all fill one
+  `self.data` dict; every dialog reads from that dict. `parser.py` is
+  listed in `tests/test_exception_policy.py`'s `_FULLY_NARROWED`: no broad
+  `except` is allowed in it.
+- `gui.py` — `MoldenAnalyzerDialog`, the main window. Owns the file loading,
   the 3D structure, atom picking, and one `show_*` launcher per analysis dialog.
-- One module per analysis type (`freq_analysis.py`, `mo_analysis.py`, …), each a
-  self-contained `QDialog`. `NMRDialog` is split the same way `OrcaParser` is:
-  `nmr_analysis.py` holds the dialog and its UI, with `nmr_merge.py` (peak
-  merging and its persistence), `nmr_plot.py` (stick and simulated spectra,
-  highlighting, 3D labels) and `nmr_export.py` as mixins.
+- One module per analysis type (`freq_analysis.py`, `mo_analysis.py`,
+  `traj_analysis.py`), each a self-contained `QDialog`; `mo_compare.py`
+  (multi-orbital comparison) and `energy_diag.py` (orbital energy diagram)
+  belong to the MO side.
 - `mo_engine.py` — basis-set evaluation for MO cubes. Read
   `docs/MO_CALCULATION.md` before changing it: a mis-normalized basis function
   still renders as a plausible orbital, so changes there must be verified
@@ -44,6 +45,8 @@ as a zip of that directory.
   bookkeeping in `mo_analysis.py` — resolving the wrong orbital also produces a
   plausible picture. Keep the explanatory comments in the MO modules; the usual
   minimum-comment rule does not apply there.
+- `cli.py` / `__main__.py` — the headless command line behind
+  `moleditpy -r molden_analyzer parse|xyz FILE`; no QApplication is created.
 - `settings.py` — the shared read-merge-atomic-write for the single
   `settings.json` beside the package. Every dialog owns one top-level key, so a
   save must merge rather than replace. Call `load_section(path, key)` /
@@ -59,7 +62,7 @@ as a zip of that directory.
 
 ## Version bumping
 
-`PLUGIN_VERSION` in `orca_result_analyzer/__init__.py` is the single source of
+`PLUGIN_VERSION` in `molden_analyzer/__init__.py` is the single source of
 truth. The release workflow verifies it matches the pushed tag and fails
 otherwise, so bump it in the same commit as the fix it describes.
 
@@ -79,17 +82,15 @@ segfaults that do not reproduce in CI.
 Coverage (plugin autoload is off, so `-p pytest_cov` is required):
 
 ```bash
-python run_tests.py -p pytest_cov --cov=orca_result_analyzer --cov-report=term-missing
+python run_tests.py -p pytest_cov --cov=molden_analyzer --cov-report=term-missing
 ```
 
 Target is above 80%. CI reports it but does not gate on it.
 
 ### Python version
 
-CI runs 3.11–3.13. The source uses 3.10+ syntax (`str | None`, `list[str]`), so
-on an older interpreter `tests/test_api.py` fails at collection. If you are on
-3.9, `--ignore=tests/test_api.py` lets the rest of the suite run, but treat CI
-as authoritative.
+CI runs 3.9–3.13. Keep the source 3.9-compatible (`from __future__ import
+annotations` where `X | Y` annotations are used); treat CI as authoritative.
 
 ## Writing dialog tests
 
@@ -97,7 +98,7 @@ The dialogs need Qt and a live 3D viewer at import time. `tests/gui_harness.py`
 provides `load_isolated("module_name")`, which loads one source module against
 subclassable Qt stand-ins that keep real state (spin boxes, combos, buttons,
 trees, tables, lists remember what you set), then restores the shared
-`sys.modules`. `tests/test_nmr_dialog.py` is a representative example.
+`sys.modules`. `tests/test_mo_dialog.py` is a representative example.
 
 Traps worth knowing, each of which has cost real debugging time here:
 
@@ -133,8 +134,8 @@ for this reason; if you add a stub, make sure loop conditions can go falsy.
 function body (`from PySide6.QtWidgets import QInputDialog`) — wrap those calls in
 `gui_harness.qt_available(QInputDialog=fake)`. Others import at module level —
 patch the loaded module's attribute (`patch.object(M, "QInputDialog", fake)`).
-Sibling dialogs imported lazily (`from .bond_analysis import ...`) are patched
-through `sys.modules[f"{G.__package__}.bond_analysis"]`.
+Sibling dialogs imported lazily (`from .mo_compare import ...`) are patched
+through `sys.modules[f"{G.__package__}.mo_compare"]`.
 
 **Avoid patching `builtins.open`** — it breaks pytest's own I/O and hangs the
 run. Point at a genuinely unwritable path instead (e.g. a path under a file).
@@ -147,13 +148,13 @@ other test modules stub out.
 
 Match what `parser.py` actually produces, or tests pass against fiction:
 
-- MO dicts are keyed `"0_alpha"` but carry a numeric `"id"`.
-- Convergence entries store the raw ORCA verdict string (`"YES"`/`"NO"`), not a
-  bool.
-- `spin_s2` is a dict (`actual`/`ideal`/`contamination`), not a float.
-- NBO hybrids are dicts with `atom_sym`, `atom_idx`, `s_pct`, `p_pct`, `d_pct`,
-  `label`.
-- FMO rows label atoms with a single `"0-C"` token.
+- MO dicts are keyed `"0_restricted"`, `"0_alpha"` / `"0_beta"` but carry a
+  numeric `"id"`.
+- `charge` and `mult` are `None` — a Molden file does not record them.
+- Geometry steps (`scan_steps`) carry `energy=None` when the file has no
+  `[GEOCONV]` energy for them; energies are never invented.
+- Frequency entries are dicts with `freq`, `ir`, `raman` and `vector`
+  (a per-atom displacement list, empty when the mode cannot be animated).
 
 ## Conventions
 
@@ -164,15 +165,14 @@ internal helpers propagate. Empty `except` blocks are not acceptable.
 Two tests enforce that mechanically rather than leaving it to review:
 
 - `tests/test_exception_policy.py` — a broad `except Exception` is allowed only
-  where it is justified, and the five parser modules permit none at all. The
+  where it is justified, and `parser.py` permits none at all. The
   count is a ratchet: it may fall freely, and raising it has to change that file.
 - `tests/test_log_messages.py` — a caught exception must be logged with the
   operation that failed. **Never write `logging.warning("silenced: %s", e)`** or
-  any placeholder like it; there were 135 of these and they made every log
-  unactionable, since a user reporting "nothing happened" produced a line that
-  named neither the operation nor the object. Say what was being attempted and
-  interpolate the identifying detail: `logging.warning("NMR: reading merged
-  peaks from %s failed: %s", path, e)`. No f-strings in logging calls.
+  any placeholder like it; they make every log
+  unactionable, since a user reporting "nothing happened" produces a line that
+  names neither the operation nor the object. Say what was being attempted and
+  interpolate the identifying detail. No f-strings in logging calls.
 
 Comments are minimal — one short line only where the logic is genuinely
 non-obvious, with the failure scenario in the commit message rather than the

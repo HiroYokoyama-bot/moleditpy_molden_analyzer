@@ -1,12 +1,12 @@
 # Release protocol
 
-When the user requests a release of the ORCA Result Analyzer plugin, complete
+When the user requests a release of the Molden Analyzer plugin, complete
 the following steps in order:
 
 1. Add regression tests for the fix and bump the patch version in
-   `orca_result_analyzer/__init__.py` (`PLUGIN_VERSION`).
+   `molden_analyzer/__init__.py` (`PLUGIN_VERSION`).
 2. Run the full test suite with coverage using
-   `python run_tests.py -p pytest_cov --cov=orca_result_analyzer --cov-report=term-missing --cov-report=xml`.
+   `python run_tests.py -p pytest_cov --cov=molden_analyzer --cov-report=term-missing --cov-report=xml`.
    Codecov is enabled for this repository; retain the full coverage upload in CI.
 3. Push a feature branch and open a pull request to `main`.
 4. Wait for all PR CI and Codecov checks to pass. Resolve failures before merging.

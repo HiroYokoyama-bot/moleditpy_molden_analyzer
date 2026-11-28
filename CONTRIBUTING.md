@@ -53,14 +53,14 @@ does not fail the build on it — use the number as a guide, not a gate. To chec
 locally:
 
 ```bash
-python run_tests.py -p pytest_cov --cov=orca_result_analyzer --cov-report=term-missing
+python run_tests.py -p pytest_cov --cov=molden_analyzer --cov-report=term-missing
 ```
 
 `-p pytest_cov` is required because plugin autoload is off.
 
 Treat the figure with some care: much of this codebase is Qt dialogs, and a
 constructor running without raising counts as covered. The parsing, the
-chemical-shift and peak arithmetic, the exporters and the settings round-trips
+MO and spectrum arithmetic, the exporters and the settings round-trips
 are where the tests actually pin behaviour.
 
 **Writing tests for dialogs**
@@ -69,9 +69,9 @@ The plugin needs Qt and a 3D viewer at import time, neither of which exists in
 CI. `tests/gui_harness.py` solves this: `load_isolated("module_name")` loads one
 source module against subclassable Qt stand-ins that keep real state (spin
 boxes, combos, trees, tables remember what you set), then restores the shared
-`sys.modules` so other test modules are unaffected. See `tests/test_nmr_dialog.py`
+`sys.modules` so other test modules are unaffected. See `tests/test_mo_dialog.py`
 for a representative example, and [tests/README.md](tests/README.md) for how the
-suite is organised and which sample ORCA files are available.
+suite is organised and which sample Molden files are available.
 
 Two things to watch out for:
 

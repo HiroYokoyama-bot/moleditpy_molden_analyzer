@@ -34,80 +34,65 @@ def _sample(name):
     return os.path.join(SAMPLES, name)
 
 
-@unittest.skip("Sample Molden output files not yet present")
 class Summary(unittest.TestCase):
-    def test_an_optimisation_with_frequencies(self):
-        code, out, err = _run("parse", _sample("acetone-opt.out"))
+    def test_restricted_h2co_tzvp(self):
+        code, out, err = _run("parse", _sample("h2co_tzvp.molden.input"))
         self.assertEqual(code, 0, err)
-        self.assertIn("Program:     ORCA 6.1.1", out)
-        self.assertIn("Status:      Terminated normally", out)
-        self.assertIn("Molecule:    C3H6O, 10 atoms, charge 0, multiplicity 1", out)
-        self.assertIn("SCF energy:  -192.8958723644 Eh\n", out)
-        self.assertIn("Optimised:   converged", out)
-        self.assertIn("Frequencies: 24 modes, 0 imaginary", out)
-        self.assertIn("Gibbs:       -192.84077533 Eh at 298.15 K", out)
-        self.assertIn("Steps:       5 opt_cycle, 1 opt_final", out)
+        self.assertIn("Written by:  ORCA", out)
+        self.assertIn("Molecule:    CH2O, 4 atoms, charge 0, multiplicity 1", out)
+        self.assertIn("Basis:       74 functions, 30 shells (SPDF)", out)
+        self.assertIn("Orbitals:    74 (restricted)", out)
+        self.assertIn("HOMO/LUMO:   -7.527 / -1.549 eV", out)
 
-    def test_an_open_shell_reports_spin_contamination(self):
-        code, out, _ = _run("parse", _sample("o2-opt_orb.out"))
-        self.assertEqual(code, 0)
-        self.assertIn("multiplicity 3", out)
-        self.assertIn("<S**2>:      2.0070 (ideal 2.0)", out)
+    def test_qzvp_includes_g_shells(self):
+        code, out, err = _run("parse", _sample("h2o_qzvp.molden.input"))
+        self.assertEqual(code, 0, err)
+        self.assertIn("Molecule:    H2O, 3 atoms, charge 0, multiplicity 1", out)
+        self.assertIn("Basis:       117 functions, 37 shells (SPDFG)", out)
+        self.assertIn("Orbitals:    117 (restricted)", out)
 
-    def test_nbo_and_the_sections_present(self):
-        code, out, _ = _run("parse", _sample("c33cl-nbo7.out"))
-        self.assertEqual(code, 0)
-        self.assertIn("Molecule:    C33H67Cl, 101 atoms", out)
-        self.assertIn("NBO:         815 orbitals, 474 E(2) entries", out)
+    def test_unrestricted_triplet_ch2(self):
+        code, out, err = _run("parse", _sample("ch2_triplet_tzvp.molden.input"))
+        self.assertEqual(code, 0, err)
+        self.assertIn("Molecule:    CH2, 3 atoms, charge 0, multiplicity 3", out)
+        self.assertIn("Orbitals:    86 (unrestricted)", out)
         sections = out.rsplit("Sections:", 1)[1]
-        self.assertIn("nbo_population", sections)
-        self.assertNotIn("tddft", sections)
-
-    def test_a_scan_is_not_called_an_optimisation(self):
-        code, out, _ = _run("parse", _sample("ethane-scan.out"))
-        self.assertEqual(code, 0)
-        self.assertIn("5 scan_step", out)
-        self.assertNotIn("Optimised:", out)
-
-    def test_nmr(self):
-        code, out, _ = _run("parse", _sample("benzene-opt-nmr.out"))
-        self.assertEqual(code, 0)
-        self.assertIn("NMR:         12 shieldings", out)
+        self.assertIn("MOLDEN FORMAT", sections)
+        self.assertIn("9G", sections)
 
 
-@unittest.skip("Sample Molden output files not yet present")
 class Json(unittest.TestCase):
     def test_the_whole_data_dict(self):
-        code, out, _ = _run("parse", _sample("acetone-opt.out"), "--json")
+        code, out, _ = _run("parse", _sample("h2co_tzvp.molden.input"), "--json")
         self.assertEqual(code, 0)
         data = json.loads(out)
-        self.assertEqual(len(data["atoms"]), 10)
-        self.assertEqual(data["thermal"]["imaginary_freq_count"], 0)
+        self.assertEqual(len(data["atoms"]), 4)
+        self.assertEqual(data["n_basis"], 74)
 
     def test_selected_sections_only(self):
         code, out, _ = _run(
             "parse",
-            _sample("c33cl-nbo7.out"),
+            _sample("ch2_triplet_tzvp.molden.input"),
             "--json",
             "-s",
-            "scf_energy",
+            "n_basis",
             "-s",
             "mult",
         )
         self.assertEqual(code, 0)
-        self.assertEqual(sorted(json.loads(out)), ["mult", "scf_energy"])
+        self.assertEqual(json.loads(out), {"n_basis": 43, "mult": 3})
 
     def test_an_unknown_section_lists_the_available_ones(self):
         code, out, err = _run(
-            "parse", _sample("acetone-opt.out"), "--json", "-s", "nope"
+            "parse", _sample("h2co_tzvp.molden.input"), "--json", "-s", "nope"
         )
         self.assertEqual(code, 2)
         self.assertEqual(out, "")
         self.assertIn("no section nope", err)
-        self.assertIn("scf_energy", err)
+        self.assertIn("n_basis", err)
 
     def test_section_without_json_is_refused(self):
-        code, _, err = _run("parse", _sample("acetone-opt.out"), "-s", "atoms")
+        code, _, err = _run("parse", _sample("h2co_tzvp.molden.input"), "-s", "atoms")
         self.assertEqual(code, 2)
         self.assertIn("--section needs --json", err)
 
@@ -115,11 +100,11 @@ class Json(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "data.json")
             code, out, _ = _run(
-                "parse", _sample("acetone-opt.out"), "--json", "-o", path
+                "parse", _sample("h2co_tzvp.molden.input"), "--json", "-o", path
             )
             self.assertEqual((code, out), (0, ""))
             with open(path, encoding="utf-8") as handle:
-                self.assertEqual(json.load(handle)["version"], "6.1.1")
+                self.assertEqual(json.load(handle)["program"], "ORCA")
 
 
 def _frames(text):
@@ -132,48 +117,30 @@ def _frames(text):
     return frames
 
 
-@unittest.skip("Sample Molden output files not yet present")
 class Xyz(unittest.TestCase):
     def test_the_final_structure(self):
-        code, out, _ = _run("xyz", _sample("acetone-opt.out"))
+        code, out, _ = _run("xyz", _sample("h2co_tzvp.molden.input"))
         self.assertEqual(code, 0)
         ((comment, rows),) = _frames(out)
-        self.assertEqual(comment, "acetone-opt.out  E = -192.8958723644 Eh")
-        self.assertEqual(len(rows), 10)
-        self.assertEqual(rows[2][0], "O")
-        self.assertAlmostEqual(float(rows[2][3]), -1.786414)
-
-    def test_a_scan_writes_one_frame_per_point(self):
-        code, out, _ = _run("xyz", _sample("ethane-scan.out"), "--all")
-        self.assertEqual(code, 0)
-        frames = _frames(out)
-        self.assertEqual(len(frames), 5)
-        self.assertEqual(
-            frames[0][0],
-            "ethane-scan.out  point 1  E = -79.7918467962 Eh  coordinate = -60.0",
-        )
-        self.assertTrue(all(len(rows) == 8 for _, rows in frames))
-
-    def test_an_optimisation_writes_every_cycle(self):
-        code, out, _ = _run("xyz", _sample("acetone-opt.out"), "--all")
-        self.assertEqual(code, 0)
-        comments = [comment for comment, _ in _frames(out)]
-        self.assertEqual(len(comments), 6)
-        self.assertIn("opt_cycle 1", comments[0])
-        self.assertIn("opt_final 6", comments[-1])
+        self.assertEqual(comment, "h2co_tzvp.molden.input")
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows[0][0], "C")
+        self.assertEqual(rows[1][0], "O")
 
     def test_all_without_steps_is_an_error(self):
-        code, out, err = _run("xyz", _sample("benzene-opt-nmr.out"), "--all")
+        code, out, err = _run("xyz", _sample("h2co_tzvp.molden.input"), "--all")
         self.assertEqual((code, out), (1, ""))
         self.assertIn("no [GEOMETRIES] steps", err)
 
     def test_output_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "final.xyz")
-            code, out, _ = _run("xyz", _sample("o2-opt_orb.out"), "-o", path)
+            code, out, _ = _run(
+                "xyz", _sample("h2o_qzvp.molden.input"), "-o", path
+            )
             self.assertEqual((code, out), (0, ""))
             with open(path, encoding="utf-8") as handle:
-                self.assertEqual(handle.readline(), "2\n")
+                self.assertEqual(handle.readline(), "3\n")
 
     def test_a_comment_stays_on_one_line(self):
         text = M.xyz_frame(["H"], [(0.0, 0.0, 0.0)], "a\nb")

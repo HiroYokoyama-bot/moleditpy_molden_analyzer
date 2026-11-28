@@ -1,0 +1,287 @@
+"""
+tests/test_parser.py
+
+Direct tests for MoldenParser against synthetic Molden text: every section
+the parser reads, plus regressions for the bugs found in the 2026-11-28
+audit (parenthesised [Atoms] units, coefficient-less [MO] orbitals merging
+into the next one, the PySCF banner line, and charge/multiplicity being
+estimated instead of reported as not recorded).
+"""
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(__file__))
+import gui_harness  # noqa: E402
+
+P = gui_harness.load_isolated("parser")
+
+BOHR = P.BOHR_TO_ANG
+
+WATER_AU = """[Molden Format]
+[Title]
+Molden file created by orca_2mkl for BaseName=water
+[Atoms] (AU)
+O 1 8 0.0 0.0 0.0
+H 2 1 1.43 0.0 0.0
+H 3 1 -1.43 0.0 0.0
+[GTO]
+1 0
+s 1 1.00
+ 1.0 1.0
+2 0
+s 1 1.00
+ 1.0 1.0
+3 0
+s 1 1.00
+ 1.0 1.0
+[MO]
+ Sym= A
+ Ene= -0.5
+ Spin= Alpha
+ Occup= 2.0
+ 1 1.0
+ 2 0.0
+ 3 0.0
+ Sym= B
+ Ene= 0.3
+ Spin= Alpha
+ Occup= 0.0
+ 1 0.0
+ 2 0.70710678
+ 3 -0.70710678
+"""
+
+
+def _parse(text):
+    parser = P.MoldenParser()
+    parser.load_from_memory(text, "synthetic.molden")
+    return parser.data
+
+
+class TestAtomsUnits(unittest.TestCase):
+    def test_parenthesised_au_is_scaled_from_bohr(self):
+        data = _parse(WATER_AU)
+        self.assertAlmostEqual(data["coords"][1][0], 1.43 * BOHR)
+        self.assertEqual(data["atoms"], ["O", "H", "H"])
+        self.assertEqual(data["atomic_numbers"], [8, 1, 1])
+
+    def test_bare_au_is_scaled_from_bohr(self):
+        data = _parse(WATER_AU.replace("(AU)", "AU"))
+        self.assertAlmostEqual(data["coords"][1][0], 1.43 * BOHR)
+
+    def test_parenthesised_angs_is_not_scaled(self):
+        data = _parse(WATER_AU.replace("(AU)", "(Angs)").replace("1.43", "0.757"))
+        self.assertAlmostEqual(data["coords"][1][0], 0.757)
+
+    def test_program_from_orca_title(self):
+        self.assertEqual(_parse(WATER_AU)["program"], "ORCA")
+
+
+class TestProgramBanner(unittest.TestCase):
+    def test_pyscf_banner_after_molden_format_header(self):
+        text = """[Molden Format]
+made by pyscf v[2.15.0]
+[Atoms] (AU)
+H 1 1 0.0 0.0 0.0
+H 2 1 0.0 0.0 1.4
+"""
+        data = _parse(text)
+        self.assertEqual(data["program"], "PySCF")
+        self.assertAlmostEqual(data["coords"][1][2], 1.4 * BOHR)
+
+    def test_no_banner_means_program_unknown(self):
+        text = "[Molden Format]\n[Atoms] Angs\nH 1 1 0.0 0.0 0.0\n"
+        self.assertIsNone(_parse(text)["program"])
+
+
+class TestMolecularOrbitals(unittest.TestCase):
+    def test_energies_occupations_and_coefficients(self):
+        data = _parse(WATER_AU)
+        self.assertEqual(len(data["orbital_energies"]), 2)
+        first = data["orbital_energies"][0]
+        self.assertAlmostEqual(first["energy_eh"], -0.5)
+        self.assertAlmostEqual(first["energy_ev"], -0.5 * 27.211386245988)
+        self.assertEqual(first["type"], "occupied")
+        coeffs = data["mo_coeffs"]["0_restricted"]["coeffs"]
+        self.assertEqual([c["coeff"] for c in coeffs], [1.0, 0.0, 0.0])
+        self.assertFalse(data["is_unrestricted"])
+
+    def test_an_orbital_without_coefficients_is_not_merged(self):
+        text = WATER_AU.replace(
+            """ Sym= B
+ Ene= 0.3
+ Spin= Alpha
+ Occup= 0.0
+ 1 0.0
+ 2 0.70710678
+ 3 -0.70710678
+""",
+            """ Sym= B
+ Ene= 0.3
+ Spin= Alpha
+ Occup= 0.0
+ Sym= C
+ Ene= 1.1
+ Spin= Alpha
+ Occup= 0.0
+ 1 0.0
+ 2 0.70710678
+ 3 -0.70710678
+""",
+        )
+        data = _parse(text)
+        self.assertEqual(
+            [o["energy"] for o in data["orbital_energies"]], [-0.5, 0.3, 1.1]
+        )
+        merged = data["mo_coeffs"]["1_restricted"]
+        self.assertAlmostEqual(merged["energy"], 0.3)
+        self.assertTrue(all(c["coeff"] == 0.0 for c in merged["coeffs"]))
+
+    def test_unrestricted_beta_orbitals(self):
+        text = WATER_AU.replace("Spin= Alpha\n Occup= 0.0", "Spin= Beta\n Occup= 1.0")
+        data = _parse(text)
+        self.assertTrue(data["is_unrestricted"])
+        self.assertIn("0_beta", data["mo_coeffs"])
+
+
+class TestBasisSet(unittest.TestCase):
+    def test_cartesian_d_is_the_default(self):
+        text = """[Molden Format]
+[Atoms] Angs
+H 1 1 0.0 0.0 0.0
+[GTO]
+1 0
+d 1 1.00
+ 1.0 1.0
+"""
+        data = _parse(text)
+        self.assertEqual(data["n_basis"], 6)
+        self.assertFalse(data["basis_set_shells"][0]["pure"])
+
+    def test_5d_flag_makes_d_spherical(self):
+        text = """[Molden Format]
+[Atoms] Angs
+H 1 1 0.0 0.0 0.0
+[5D]
+[GTO]
+1 0
+d 1 1.00
+ 1.0 1.0
+"""
+        data = _parse(text)
+        self.assertEqual(data["n_basis"], 5)
+        self.assertTrue(data["basis_set_shells"][0]["pure"])
+
+    def test_sp_shell_splits_into_s_and_p(self):
+        text = """[Molden Format]
+[Atoms] Angs
+H 1 1 0.0 0.0 0.0
+[GTO]
+1 0
+sp 1 1.00
+ 1.0 1.0 0.5
+"""
+        data = _parse(text)
+        self.assertEqual([sh["l"] for sh in data["basis_set_shells"]], [0, 1])
+        self.assertEqual(data["n_basis"], 4)
+
+
+class TestFrequencies(unittest.TestCase):
+    FREQ_TEXT = """[Molden Format]
+[FR-COORD]
+o 0.0 0.0 0.0
+h 1.8 0.0 0.0
+[FREQ]
+3500.0
+1600.0
+[FR-NORM-COORD]
+vib 1
+0.0 0.0 0.1
+0.0 0.0 -0.1
+vib 2
+0.1 0.0 0.0
+-0.1 0.0 0.0
+[INT]
+10.0 1.5
+20.0
+"""
+
+    def test_modes_intensities_and_vectors(self):
+        data = _parse(self.FREQ_TEXT)
+        self.assertEqual([m["freq"] for m in data["frequencies"]], [3500.0, 1600.0])
+        self.assertEqual(data["frequencies"][0]["ir"], 10.0)
+        self.assertEqual(data["frequencies"][0]["raman"], 1.5)
+        self.assertEqual(data["frequencies"][1]["ir"], 20.0)
+        self.assertEqual(len(data["frequencies"][0]["vector"]), 2)
+        # [FR-COORD] is in Bohr and supplies the atoms when [Atoms] is absent.
+        self.assertEqual(data["atoms"], ["O", "H"])
+        self.assertAlmostEqual(data["coords"][1][0], 1.8 * BOHR)
+
+
+class TestTrajectory(unittest.TestCase):
+    GEO_TEXT = """[Molden Format]
+[Atoms] Angs
+H 1 1 0.0 0.0 0.0
+H 2 1 0.74 0.0 0.0
+[GEOCONV]
+energy
+-1.0
+-1.1
+max-force
+0.01
+0.001
+[GEOMETRIES] (XYZ)
+2
+first
+H 0.0 0.0 0.0
+H 0.74 0.0 0.0
+2
+second
+H 0.0 0.0 0.0
+H 0.80 0.0 0.0
+"""
+
+    def test_steps_pair_geometries_with_geoconv(self):
+        data = _parse(self.GEO_TEXT)
+        self.assertEqual(len(data["scan_steps"]), 2)
+        self.assertEqual([s["energy"] for s in data["scan_steps"]], [-1.0, -1.1])
+        self.assertEqual(data["scan_steps"][1]["convergence"]["max-force"], 0.001)
+        self.assertAlmostEqual(data["scf_energy"], -1.1)
+
+    def test_steps_without_geoconv_keep_energy_none(self):
+        text = self.GEO_TEXT.replace(
+            "[GEOCONV]\nenergy\n-1.0\n-1.1\nmax-force\n0.01\n0.001\n", ""
+        )
+        data = _parse(text)
+        self.assertEqual(len(data["scan_steps"]), 2)
+        self.assertTrue(all(s["energy"] is None for s in data["scan_steps"]))
+        self.assertIsNone(data["scf_energy"])
+
+
+class TestChargeAndMultiplicityAreNotEstimated(unittest.TestCase):
+    def test_closed_shell_occupations_stay_unknown(self):
+        data = _parse(WATER_AU)
+        self.assertIsNone(data["charge"])
+        self.assertIsNone(data["mult"])
+        self.assertNotIn("charge_known", data)
+
+    def test_fractional_occupations_stay_unknown(self):
+        text = WATER_AU.replace("Occup= 2.0", "Occup= 1.85").replace(
+            "Occup= 0.0", "Occup= 0.15"
+        )
+        data = _parse(text)
+        self.assertIsNone(data["charge"])
+        self.assertIsNone(data["mult"])
+
+
+class TestLooksLikeMolden(unittest.TestCase):
+    def test_headers(self):
+        self.assertTrue(P.looks_like_molden(WATER_AU))
+        self.assertTrue(P.looks_like_molden("[FR-COORD]\nh 0 0 0\n"))
+        self.assertFalse(P.looks_like_molden("just some text\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

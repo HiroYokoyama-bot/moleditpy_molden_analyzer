@@ -5,6 +5,8 @@ Sections read: [Atoms], [GTO], [5D]/[5D7F]/[5D10F]/[7F]/[9G], [MO], [FREQ],
 Anything else is kept by name in ``data["sections"]`` and otherwise ignored.
 """
 
+from __future__ import annotations
+
 import logging
 import math
 import re

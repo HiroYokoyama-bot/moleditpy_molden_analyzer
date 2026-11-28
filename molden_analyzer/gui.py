@@ -1,5 +1,7 @@
 """Main dialog: file loading, the 3D structure view, atom picking and analysis launchers."""
 
+from __future__ import annotations
+
 import os
 from datetime import datetime
 from PySide6.QtWidgets import (

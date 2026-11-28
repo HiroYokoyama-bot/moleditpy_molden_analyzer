@@ -304,7 +304,6 @@ H 2 1 0.74 0.0 0.0
         self.assertEqual(step["atoms"], ["H", "H"])
         self.assertEqual(step["coords"], [[0.0, 0.0, 0.0], [0.74, 0.0, 0.0]])
 
-
     def test_unreadable_mo_header_values_do_not_crash(self):
         text = WATER_AU.replace("Ene= -0.5", "Ene= abc").replace(
             "Occup= 2.0", "Occup= x", 1
@@ -314,6 +313,24 @@ H 2 1 0.74 0.0 0.0
         self.assertEqual(first["energy"], 0.0)
         self.assertEqual(first["occupation"], 0.0)
         self.assertEqual(len(data["orbital_energies"]), 2)
+
+    def test_gto_primitive_overrun_is_an_error_not_silent_corruption(self):
+        text = """[Molden Format]
+[Atoms] Angs
+H 1 1 0.0 0.0 0.0
+H 1 2 0.0 0.0 0.74
+[GTO]
+1 0
+s 2 1.0
+1.0 1.0
+2 0
+s 1 1.0
+1.0 1.0
+0
+"""
+        parser = P.MoldenParser()
+        with self.assertRaises(P.MoldenFormatError):
+            parser.load_from_memory(text, "overrun.molden")
 
 
 class TestLooksLikeMolden(unittest.TestCase):

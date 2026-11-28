@@ -368,6 +368,20 @@ class MoldenParser:
             else:
                 raw_shells.append((atom_idx, _SHELL_L[head], exps, c1))
 
+        # A shell whose primitive count overruns its block eats the next
+        # atom-index line as a primitive (it parses as two floats), which
+        # shifts that atom's shells onto the previous atom and leaves the
+        # atom itself bare — silently. Refuse instead.
+        covered = {atom for atom, _l, _e, _c in raw_shells}
+        missing = [
+            a + 1 for a in range(len(self.data["atoms"])) if a not in covered
+        ]
+        if missing:
+            raise MoldenFormatError(
+                f"[GTO] gives no shells for atom(s) {missing}; a shell's "
+                "primitive count may overrun its block"
+            )
+
         convention = self._detect_convention(raw_shells)
         self.data["coefficient_convention"] = convention
 

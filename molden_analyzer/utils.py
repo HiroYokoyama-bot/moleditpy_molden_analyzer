@@ -1,5 +1,7 @@
 """Shared helpers: atomic JSON save, default export paths and host status-bar notify."""
 
+from __future__ import annotations
+
 import json
 import logging
 import os

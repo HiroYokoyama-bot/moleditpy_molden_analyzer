@@ -37,6 +37,12 @@ CASES = [
     ("ch2_triplet_tzvp.molden.input", "ch2_triplet_tzvp_cubes/ch2_triplet_tzvp_a4.cube", "4_alpha"),
     ("ch2_triplet_tzvp.molden.input", "ch2_triplet_tzvp_cubes/ch2_triplet_tzvp_b2.cube", "2_beta"),
     ("ch2_triplet_tzvp.molden.input", "ch2_triplet_tzvp_cubes/ch2_triplet_tzvp_b3.cube", "3_beta"),
+    ("nh3_qzvp.molden.input", "nh3_qzvp_cubes/nh3_qzvp_mo4.cube", "4_restricted"),
+    ("nh3_qzvp.molden.input", "nh3_qzvp_cubes/nh3_qzvp_mo30.cube", "30_restricted"),
+    ("nh3_qzvp.molden.input", "nh3_qzvp_cubes/nh3_qzvp_mo60.cube", "60_restricted"),
+    ("nh3_qzvp.molden.input", "nh3_qzvp_cubes/nh3_qzvp_mo90.cube", "90_restricted"),
+    ("nh3_qzvp.molden.input", "nh3_qzvp_cubes/nh3_qzvp_mo120.cube", "120_restricted"),
+    ("nh3_qzvp.molden.input", "nh3_qzvp_cubes/nh3_qzvp_mo140.cube", "140_restricted"),
 ]
 
 

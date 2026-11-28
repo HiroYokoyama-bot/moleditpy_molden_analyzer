@@ -122,6 +122,11 @@ from .traj_analysis import TrajectoryResultDialog  # noqa: E402
 from . import PLUGIN_VERSION  # noqa: E402
 import logging  # noqa: E402
 
+THEME_WINDOW = "#fdfbf2"
+THEME_PANEL = "#fbf5dc"
+THEME_MENU = "#f6edc8"
+THEME_ACCENT = "#0066cc"
+
 
 class _DirectoryFilePicker(QDialog):
     """Simple dialog that lists the Molden files in a directory for selection."""
@@ -303,12 +308,13 @@ class MoldenAnalyzerDialog(QDialog):
 
     def init_ui(self):
         """Build the menu bar, 3D viewer, file info panel and action buttons."""
+        self.setStyleSheet(f"MoldenAnalyzerDialog {{ background-color: {THEME_WINDOW}; }}")
         layout = QVBoxLayout(self)
 
         # Menu Bar (added as widget since QDialog doesn't have native menu bar)
         menu_bar = QMenuBar(self)
         menu_bar.setStyleSheet(
-            "QMenuBar { background-color: #f0f0f0; padding: 5px; font-size: 11pt; }"
+            f"QMenuBar {{ background-color: {THEME_MENU}; padding: 5px; font-size: 11pt; }}"
         )
         layout.addWidget(menu_bar)
 
@@ -369,13 +375,13 @@ class MoldenAnalyzerDialog(QDialog):
 
         # Current File Display with Open Button
         file_frame = QWidget()
-        file_frame.setStyleSheet("""
-            QWidget {
-                background-color: #e8f4f8;
-                border: 2px solid #0066cc;
+        file_frame.setStyleSheet(f"""
+            QWidget {{
+                background-color: {THEME_PANEL};
+                border: 2px solid {THEME_ACCENT};
                 border-radius: 5px;
                 padding: 10px;
-            }
+            }}
         """)
         file_frame_layout = QHBoxLayout(file_frame)
         file_frame_layout.setContentsMargins(10, 10, 10, 10)
@@ -390,7 +396,7 @@ class MoldenAnalyzerDialog(QDialog):
 
         self.lbl_file_path = QLabel(os.path.basename(self.file_path))
         self.lbl_file_path.setStyleSheet(
-            "color: #0066cc; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
+            f"color: {THEME_ACCENT}; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
         )
         self.lbl_file_path.setToolTip(self.file_path)
         self.lbl_file_path.setWordWrap(True)
@@ -398,7 +404,7 @@ class MoldenAnalyzerDialog(QDialog):
 
         self.lbl_file_dir = ElidedLabel(os.path.dirname(self.file_path))
         self.lbl_file_dir.setStyleSheet(
-            "color: #0066cc; font-size: 9pt; background: transparent; border: none; padding: 0;"
+            f"color: {THEME_ACCENT}; font-size: 9pt; background: transparent; border: none; padding: 0;"
         )
         self.lbl_file_dir.setToolTip(self.file_path)
         self.lbl_file_dir.setSizePolicy(

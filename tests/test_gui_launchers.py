@@ -29,22 +29,6 @@ LAUNCHERS = [
         "freq_dlg",
         {"frequencies": [{"freq": 1600.0}], "atoms": ["O"], "coords": [[0, 0, 0]]},
     ),
-    (
-        "show_thermal",
-        "ThermalTableDialog",
-        "thermal_dlg",
-        {"thermal": {"gibbs": -76.4}},
-    ),
-    ("show_tddft", "TDDFTDialog", "tddft_dlg", {"tddft": [{"state": 1}]}),
-    ("show_dipole", "DipoleDialog", "dipole_dlg", {"dipoles": {"magnitude": 1.8}}),
-    ("show_charges", "ChargeDialog", "charges_dlg", {"charges": {"Mulliken": []}}),
-    ("show_nmr", "NMRDialog", "nmr_dlg", {"nmr_shielding": [{"atom_idx": 0}]}),
-    (
-        "show_scf_trace",
-        "SCFTraceDialog",
-        "scf_dlg",
-        {"scf_traces": [{"iterations": []}]},
-    ),
 ]
 
 
@@ -77,15 +61,6 @@ class _LauncherCase(unittest.TestCase):
 
 
 class TestLaunchers(_LauncherCase):
-    def test_reopening_nmr_respects_a_failed_save(self):
-        self.parser.data = {"nmr_shielding": [{"atom_idx": 0}]}
-        previous = MagicMock()
-        previous.close.return_value = False
-        self.dlg.nmr_dlg = previous
-        with patch.object(G, "NMRDialog") as dialog:
-            self.dlg.show_nmr()
-        dialog.assert_not_called()
-        self.assertIs(self.dlg.nmr_dlg, previous)
 
     def test_each_launcher_opens_its_window(self):
         for method, cls, attr, data in LAUNCHERS:
@@ -127,10 +102,10 @@ class TestLaunchers(_LauncherCase):
         sub.assert_called_once()
 
     def test_opening_a_window_redraws_the_structure(self):
-        self.parser.data = {"thermal": {"gibbs": -76.4}}
-        self.dlg.thermal_dlg = None
-        with patch.object(G, "ThermalTableDialog"):
-            self.dlg.show_thermal()
+        self.parser.data = {"mo_coeffs": {"0": {"energy": -1.0}}}
+        self.dlg.mo_dlg = None
+        with patch.object(G, "MODialog"):
+            self.dlg.show_mo_analyzer()
         self.dlg.load_structure_3d.assert_called_once()
 
 
@@ -139,18 +114,8 @@ class TestTeardown(_LauncherCase):
         "mo_dlg",
         "freq_dlg",
         "traj_dlg",
-        "forces_dlg",
-        "conv_graph_dlg",
-        "thermal_dlg",
-        "tddft_dlg",
-        "dipole_dlg",
-        "charges_dlg",
-        "nmr_dlg",
-        "scf_dlg",
-        "props_dlg",
-        "bond_dlg",
-        "energy_dlg",
     ]
+
 
     def test_every_tracked_window_is_closed(self):
         opened = {attr: MagicMock() for attr in self.ATTRS}

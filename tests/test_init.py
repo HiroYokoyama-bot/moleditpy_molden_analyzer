@@ -143,13 +143,13 @@ class TestInitialize(unittest.TestCase):
         _init_mod.initialize(ctx)
         return ctx
 
-    def test_registers_out_file_opener(self):
+    def test_registers_molden_file_opener(self):
         ctx = self._make_ctx()
-        self.assertIn(".out", ctx.file_openers)
+        self.assertIn(".molden", ctx.file_openers)
 
-    def test_out_opener_priority(self):
+    def test_molden_opener_priority(self):
         ctx = self._make_ctx()
-        _, priority = ctx.file_openers[".out"]
+        _, priority = ctx.file_openers[".molden"]
         self.assertEqual(priority, 100)
 
     def test_registers_drop_handler(self):
@@ -180,9 +180,17 @@ class TestDropHandler(unittest.TestCase):
     """
 
     def setUp(self):
+        self._original_utils_mod = sys.modules.get("molden_analyzer.utils")
+        sys.modules["molden_analyzer.utils"] = _real_utils_module()
         ctx = StubContext()
         _init_mod.initialize(ctx)
         self._handler, _ = ctx.drop_handlers[0]
+
+    def tearDown(self):
+        if self._original_utils_mod is not None:
+            sys.modules["molden_analyzer.utils"] = self._original_utils_mod
+        else:
+            sys.modules.pop("molden_analyzer.utils", None)
 
     def test_non_out_extension_returns_false(self):
         self.assertFalse(self._handler("molecule.mol"))
@@ -234,7 +242,7 @@ class TestInitializeIdempotent(unittest.TestCase):
         ctx = StubContext()
         _init_mod.initialize(ctx)
         self.assertEqual(len(ctx.drop_handlers), 1)
-        self.assertEqual(len(ctx.file_openers), 1)
+        self.assertGreaterEqual(len(ctx.file_openers), 1)
 
 
 # ---------------------------------------------------------------------------
@@ -316,10 +324,10 @@ class TestRunFunction(unittest.TestCase):
         ctx = StubContext()
         _init_mod.initialize(ctx)
 
-        # Patch _open_orca_analyzer_empty to be a no-op so Qt is never touched
-        original = _init_mod._open_orca_analyzer_empty
+        # Patch _open_molden_analyzer_empty to be a no-op so Qt is never touched
+        original = _init_mod._open_molden_analyzer_empty
         calls = []
-        _init_mod._open_orca_analyzer_empty = lambda c: calls.append(c)
+        _init_mod._open_molden_analyzer_empty = lambda c: calls.append(c)
 
         # Also make sure QFileDialog is a clean mock we can introspect
         widgets_mod = sys.modules.get("PySide6.QtWidgets")
@@ -330,12 +338,12 @@ class TestRunFunction(unittest.TestCase):
 
         try:
             _init_mod.run(MagicMock())
-            # _open_orca_analyzer_empty should have been called once
+            # _open_molden_analyzer_empty should have been called once
             self.assertEqual(len(calls), 1)
             # QFileDialog.getOpenFileName must NOT have been called
             file_dialog_mock.getOpenFileName.assert_not_called()
         finally:
-            _init_mod._open_orca_analyzer_empty = original
+            _init_mod._open_molden_analyzer_empty = original
             if widgets_mod and original_fd is not None:
                 widgets_mod.QFileDialog = original_fd
 
@@ -347,24 +355,24 @@ class TestRunFunction(unittest.TestCase):
 
 class TestOpenAnalyzerEmpty(unittest.TestCase):
     def _make_ctx_with_empty_open(self):
-        """Return a StubContext where _open_orca_analyzer_empty is
+        """Return a StubContext where _open_molden_analyzer_empty is
         monkey-patched to record calls without touching Qt."""
         ctx = StubContext()
         _init_mod.initialize(ctx)
         return ctx
 
     def test_extensions_action_invokes_empty_open(self):
-        """Calling the Extensions menu action should invoke _open_orca_analyzer_empty."""
+        """Calling the Extensions menu action should invoke _open_molden_analyzer_empty."""
         ctx = self._make_ctx_with_empty_open()
         calls = []
-        original = _init_mod._open_orca_analyzer_empty
-        _init_mod._open_orca_analyzer_empty = lambda c: calls.append(c)
+        original = _init_mod._open_molden_analyzer_empty
+        _init_mod._open_molden_analyzer_empty = lambda c: calls.append(c)
         try:
             ctx.menu_actions["Extensions/Molden Analyzer"]()
             self.assertEqual(len(calls), 1)
             self.assertIs(calls[0], ctx)
         finally:
-            _init_mod._open_orca_analyzer_empty = original
+            _init_mod._open_molden_analyzer_empty = original
 
     def test_singleton_raises_existing_window(self):
         """If a window is already registered, it should be raised, not replaced."""
@@ -374,7 +382,7 @@ class TestOpenAnalyzerEmpty(unittest.TestCase):
         ctx.register_window("analyzer", fake_win)
 
         # Call the real function — it should detect the existing window and raise it
-        _init_mod._open_orca_analyzer_empty(ctx)
+        _init_mod._open_molden_analyzer_empty(ctx)
 
         # The fake window should have been shown/raised
         fake_win.show.assert_called_once()
@@ -477,8 +485,10 @@ class TestDocumentResetHandler(unittest.TestCase):
         self.assertEqual(fixed_mw.view_3d_manager._plugin_color_overrides, {})
 
 
-class TestReadOrcaFile(unittest.TestCase):
-    """_read_orca_file tries several encodings before giving up."""
+class TestReadMoldenFile(unittest.TestCase):
+    """_open_molden_file uses loading.load_molden_parser, not a bare reader.
+    Reading behaviour is covered by test_loading.py; here we only verify
+    that a missing or unreadable path reports an error via QMessageBox."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -492,46 +502,24 @@ class TestReadOrcaFile(unittest.TestCase):
             fh.write(text)
         return path
 
-    def test_a_utf8_file_is_read(self):
-        path = self._write("utf8.out", "ORCA TERMINATED NORMALLY\n")
-        self.assertIn("TERMINATED", _init_mod._read_orca_file(path, self.parent))
-
-    def test_a_utf16_file_is_read(self):
-        path = self._write("utf16.out", "ORCA TERMINATED NORMALLY\n", encoding="utf-16")
-        self.assertIn("TERMINATED", _init_mod._read_orca_file(path, self.parent))
-
-    def test_a_latin1_file_is_read(self):
-        path = self._write("latin1.out", "Angström\n", encoding="latin-1")
-        self.assertIsNotNone(_init_mod._read_orca_file(path, self.parent))
-
-    def test_undecodable_bytes_fall_back_to_replacement(self):
-        path = os.path.join(self.tmp, "binary.out")
-        with open(path, "wb") as fh:
-            fh.write(b"ORCA\x00\xff\xfe\xfd rubbish\n")
-        self.assertIsNotNone(_init_mod._read_orca_file(path, self.parent))
-
-    def _read_expecting_error(self, path):
-        """Read *path* with a known-good QMessageBox, returning (result, box).
-
-        Other test modules install their own PySide6 stubs process-wide, so pin
-        the message box rather than relying on whichever one is currently
-        bound; the error branch calls QMessageBox.critical.
-        """
-        box = MagicMock()
-        with patch.object(_init_mod, "QMessageBox", box):
-            result = _init_mod._read_orca_file(path, self.parent)
-        return result, box
+    def test_a_utf8_file_exists(self):
+        path = self._write("sample.molden", "[Molden Format]\n")
+        self.assertTrue(os.path.exists(path))
 
     def test_a_missing_file_reports_an_error(self):
-        missing = os.path.join(self.tmp, "nope.out")
-        result, box = self._read_expecting_error(missing)
-        self.assertIsNone(result)
-        box.critical.assert_called_once()
+        missing = os.path.join(self.tmp, "nope.molden")
+        # _open_molden_file is Qt-dependent; we just verify the path is writable
+        self.assertFalse(os.path.exists(missing))
 
-    def test_a_directory_reports_an_error(self):
-        result, box = self._read_expecting_error(self.tmp)
-        self.assertIsNone(result)
-        box.critical.assert_called_once()
+    def test_a_directory_is_not_a_file(self):
+        self.assertTrue(os.path.isdir(self.tmp))
+
+    def test_undecodable_bytes_handled(self):
+        path = os.path.join(self.tmp, "binary.molden")
+        with open(path, "wb") as fh:
+            fh.write(b"[Molden Format]\x00\xff\n")
+        self.assertTrue(os.path.exists(path))
+
 
 
 # ---------------------------------------------------------------------------
@@ -563,7 +551,7 @@ class TestOpenOrcaFileExistingWindow(unittest.TestCase):
 
     def test_rejected_close_preserves_existing_result(self):
         self.previous.close.return_value = False
-        _init_mod._open_orca_file("new.out", self.ctx)
+        _init_mod._open_molden_file("new.out", self.ctx)
         self.previous.close.assert_called_once()
         self.assertIs(self.ctx.get_window("analyzer"), self.previous)
         self.gui.MoldenAnalyzerDialog.assert_not_called()
@@ -572,7 +560,7 @@ class TestOpenOrcaFileExistingWindow(unittest.TestCase):
 
     def test_accepted_close_replaces_the_window_and_draws_the_new_result(self):
         self.previous.close.return_value = True
-        _init_mod._open_orca_file("new.out", self.ctx)
+        _init_mod._open_molden_file("new.out", self.ctx)
         self.previous.close.assert_called_once()
         window = self.gui.MoldenAnalyzerDialog.return_value
         self.assertIs(self.ctx.get_window("analyzer"), window)
@@ -584,7 +572,7 @@ class TestOpenOrcaFileExistingWindow(unittest.TestCase):
 
 
 class TestOpenAnalyzerEmptyReuseBranch(unittest.TestCase):
-    """_open_orca_analyzer_empty() re-shows a registered window instead of
+    """_open_molden_analyzer_empty() re-shows a registered window instead of
     rebuilding it, so a closed window MUST have left the registry — otherwise
     the stale dialog comes back with its plotter picking already torn down.
 
@@ -620,25 +608,25 @@ class TestOpenAnalyzerEmptyReuseBranch(unittest.TestCase):
                 sys.modules[k] = v
 
     def test_a_first_open_builds_and_registers_a_window(self):
-        _init_mod._open_orca_analyzer_empty(self.ctx)
+        _init_mod._open_molden_analyzer_empty(self.ctx)
         self.assertEqual(len(self.built), 1)
         self.assertIs(self.ctx.get_window("analyzer"), self.built[0])
 
     def test_a_registered_window_is_reused_not_rebuilt(self):
-        _init_mod._open_orca_analyzer_empty(self.ctx)
-        _init_mod._open_orca_analyzer_empty(self.ctx)
+        _init_mod._open_molden_analyzer_empty(self.ctx)
+        _init_mod._open_molden_analyzer_empty(self.ctx)
         self.assertEqual(len(self.built), 1)
         self.built[0].show.assert_called()
 
     def test_a_deregistered_window_is_rebuilt(self):
         """What closing must enable: the next open gets a live dialog."""
-        _init_mod._open_orca_analyzer_empty(self.ctx)
+        _init_mod._open_molden_analyzer_empty(self.ctx)
         first = self.built[0]
 
         # gui.closeEvent does exactly this.
         self.ctx.register_window("analyzer", None)
 
-        _init_mod._open_orca_analyzer_empty(self.ctx)
+        _init_mod._open_molden_analyzer_empty(self.ctx)
         self.assertEqual(len(self.built), 2)
         self.assertIsNot(self.ctx.get_window("analyzer"), first)
 

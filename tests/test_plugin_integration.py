@@ -126,8 +126,8 @@ class _StubContext:
 
 
 class TestMetadata(unittest.TestCase):
-    def test_plugin_name_contains_orca(self):
-        self.assertIn("ORCA", PLUGIN_NAME)
+    def test_plugin_name_contains_molden(self):
+        self.assertIn("Molden", PLUGIN_NAME)
 
     def test_plugin_version_is_semver(self):
         from packaging.version import Version
@@ -144,9 +144,9 @@ class TestInitialize(unittest.TestCase):
         self.ctx = _StubContext()
         initialize(self.ctx)
 
-    def test_registers_file_opener_for_out(self):
+    def test_registers_file_opener_for_molden(self):
         exts = [ext for ext, _, _ in self.ctx._file_openers]
-        self.assertIn(".out", exts)
+        self.assertIn(".molden", exts)
 
     def test_file_opener_has_high_priority(self):
         for ext, _, priority in self.ctx._file_openers:
@@ -176,9 +176,26 @@ class TestInitialize(unittest.TestCase):
 
 class TestDropHandler(unittest.TestCase):
     def setUp(self):
+        self._original_utils_mod = sys.modules.get("molden_analyzer.utils")
+        utils_path = os.path.normpath(
+            os.path.join(os.path.dirname(__file__), "..", "molden_analyzer", "utils.py")
+        )
+        import importlib.util as _ilu
+
+        spec = _ilu.spec_from_file_location("molden_analyzer.utils", utils_path)
+        mod = _ilu.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        sys.modules["molden_analyzer.utils"] = mod
+
         ctx = _StubContext()
         initialize(ctx)
         self.drop, _ = ctx._drop_handlers[0]
+
+    def tearDown(self):
+        if self._original_utils_mod is not None:
+            sys.modules["molden_analyzer.utils"] = self._original_utils_mod
+        else:
+            sys.modules.pop("molden_analyzer.utils", None)
 
     def test_rejects_xyz_file(self):
         self.assertFalse(self.drop("molecule.xyz"))
@@ -189,46 +206,32 @@ class TestDropHandler(unittest.TestCase):
     def test_rejects_txt_file(self):
         self.assertFalse(self.drop("data.txt"))
 
-    def test_rejects_non_orca_out_file(self):
+    def test_rejects_non_molden_txt_file(self):
         with tempfile.NamedTemporaryFile(
-            suffix=".out", mode="w", encoding="utf-8", delete=False
+            suffix=".txt", mode="w", encoding="utf-8", delete=False
         ) as f:
-            f.write("This is not an ORCA output file.\n")
+            f.write("This is not a Molden file.\n")
             tmp = f.name
         try:
             self.assertFalse(self.drop(tmp))
         finally:
             os.unlink(tmp)
 
-    def test_claims_orca_banner_file(self):
+    def test_claims_molden_format_file(self):
         with tempfile.NamedTemporaryFile(
-            suffix=".out", mode="w", encoding="utf-8", delete=False
+            suffix=".molden", mode="w", encoding="utf-8", delete=False
         ) as f:
-            f.write("* O   R   C   A *\nProgram Version 5.0\n")
+            f.write("[Molden Format]\n[Atoms] Angs\nO  1  8  0.0  0.0  0.0\n")
             tmp = f.name
         try:
             result = self.drop(tmp)
-            # drop handler returns True once the ORCA signature is detected;
-            # the GUI open call may fail headlessly  Ethat's expected.
-            self.assertTrue(result)
-        except Exception:
-            pass  # GUI path raising in headless mode is acceptable
-        finally:
-            os.unlink(tmp)
-
-    def test_claims_program_version_header(self):
-        with tempfile.NamedTemporaryFile(
-            suffix=".out", mode="w", encoding="utf-8", delete=False
-        ) as f:
-            f.write("Program Version 5.0.4 -  RELEASE  -\n")
-            tmp = f.name
-        try:
-            result = self.drop(tmp)
+            # GUI open call may fail headlessly — that is expected.
             self.assertTrue(result)
         except Exception:
             pass
         finally:
             os.unlink(tmp)
+
 
 
 # ---------------------------------------------------------------------------

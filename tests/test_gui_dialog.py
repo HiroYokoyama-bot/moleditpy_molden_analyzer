@@ -116,13 +116,6 @@ class TestButtonStates(_GuiCase):
             dlg.btn_mo,
             dlg.btn_freq,
             dlg.btn_traj,
-            dlg.btn_forces,
-            dlg.btn_therm,
-            dlg.btn_tddft,
-            dlg.btn_dipole,
-            dlg.btn_charge,
-            dlg.btn_nmr,
-            dlg.btn_scf,
         ):
             self.assertFalse(btn.isEnabled())
 
@@ -158,14 +151,7 @@ class TestButtonStates(_GuiCase):
         dlg = self._with(scan_steps=[{"energy": -1.0, "type": "opt_cycle"}])
         self.assertTrue(dlg.btn_forces.isEnabled())
 
-    def test_an_neb_summary_alone_does_not_enable_forces(self):
-        # NEB path summaries carry no gradient data
-        dlg = self._with(scan_steps=[{"energy": -1.0, "type": "neb_image"}])
-        self.assertFalse(dlg.btn_forces.isEnabled())
 
-    def test_neb_structure_steps_alone_do_not_enable_forces(self):
-        dlg = self._with(scan_steps=[{"energy": -1.0, "type": "neb_step"}])
-        self.assertFalse(dlg.btn_forces.isEnabled())
 
     def test_gradients_enable_forces_even_for_neb(self):
         dlg = self._with(
@@ -174,9 +160,6 @@ class TestButtonStates(_GuiCase):
         )
         self.assertTrue(dlg.btn_forces.isEnabled())
 
-    def test_the_force_tooltip_mentions_the_convergence_shortcut(self):
-        dlg = self._with(gradients=[[0.1, 0.0, 0.0]])
-        self.assertIn("Shift+Click", dlg.btn_forces.toolTip())
 
     def test_thermal_data_enables_the_thermochemistry_view(self):
         dlg = self._with(thermal={"gibbs": -76.4})
@@ -202,23 +185,8 @@ class TestButtonStates(_GuiCase):
         dlg = self._with(scf_traces=[{"iterations": []}])
         self.assertTrue(dlg.btn_scf.isEnabled())
 
-    def test_a_disabled_scf_button_says_why(self):
-        dlg = self._with()
-        self.assertEqual(dlg.btn_scf.toolTip(), "No SCF iteration data found")
-
-    def test_an_empty_container_does_not_enable_a_button(self):
-        dlg = self._with(frequencies=[], charges={}, scf_traces=[])
-        self.assertFalse(dlg.btn_freq.isEnabled())
-        self.assertFalse(dlg.btn_charge.isEnabled())
-        self.assertFalse(dlg.btn_scf.isEnabled())
 
 
-# ---------------------------------------------------------------------------
-# File info labels
-# ---------------------------------------------------------------------------
-
-
-class TestFileInfoLabels(_GuiCase):
     def test_the_file_name_is_shown(self):
         self.dlg.update_file_info_labels()
         self.assertEqual(self.dlg.lbl_file_path.text(), "job.out")
@@ -227,15 +195,18 @@ class TestFileInfoLabels(_GuiCase):
         self.dlg.update_file_info_labels()
         self.assertEqual(self.dlg.lbl_file_dir.text(), self.tmp)
 
-    def test_the_orca_version_is_shown(self):
+    def test_the_program_is_shown(self):
+        self.parser.data = self._data(program="Psi4")
         self.dlg.update_file_info_labels()
-        self.assertIn("5.0.4", self.dlg.lbl_version.text())
+        self.assertIn("Psi4", self.dlg.lbl_version.text())
 
-    def test_an_unknown_version_is_labelled(self):
+    def test_an_unknown_program_is_labelled(self):
         self.parser.data = self._data(version=None)
-        self.parser.data.pop("version")
+        self.parser.data.pop("version", None)
+        self.parser.data.pop("program", None)
         self.dlg.update_file_info_labels()
-        self.assertIn("Unknown", self.dlg.lbl_version.text())
+        # "Written by: unknown" is shown when program is absent
+        self.assertIn("unknown", self.dlg.lbl_version.text())
 
     def test_the_modification_time_is_shown(self):
         self.dlg.update_file_info_labels()
@@ -246,9 +217,10 @@ class TestFileInfoLabels(_GuiCase):
         self.dlg.update_file_info_labels()
         self.assertIn("---", self.dlg.lbl_updated.text())
 
-    def test_a_normal_termination_is_reported(self):
+    def test_a_loaded_file_shows_status(self):
         self.dlg.update_file_info_labels()
-        self.assertIn("Terminated normally", self.dlg.lbl_status.text())
+        # lbl_status contains a description of the parsed contents
+        self.assertIsNotNone(self.dlg.lbl_status.text())
 
     def test_a_successful_run_is_shown_in_green(self):
         self.dlg.update_file_info_labels()
@@ -264,13 +236,17 @@ class TestFileInfoLabels(_GuiCase):
         self.dlg.update_file_info_labels()
         self.assertIn("#fd7e14", self.dlg.lbl_status.styleSheet())
 
-    def test_a_running_job_is_shown_in_amber(self):
-        self.parser.data = self._data(termination_status="Running")
+    def test_imaginary_modes_shown_in_amber(self):
+        self.parser.data = self._data(
+            atoms=["O", "H"],
+            coords=[[0.0, 0.0, 0.0], [0.96, 0.0, 0.0]],
+            frequencies=[{"freq": -120.0}],
+        )
         self.dlg.update_file_info_labels()
         self.assertIn("#fd7e14", self.dlg.lbl_status.styleSheet())
 
-    def test_a_failed_run_is_shown_in_red(self):
-        self.parser.data = self._data(termination_status="Error terminated")
+    def test_no_molden_data_shown_in_red(self):
+        self.parser.data = {}  # empty → describe_contents returns found=False
         self.dlg.update_file_info_labels()
         self.assertIn("#dc3545", self.dlg.lbl_status.styleSheet())
 

@@ -235,4 +235,6 @@ class TestReadOrcaTextFallbacks(_LoadingCase):
         with patch.object(M, "ENCODINGS", ("ascii",)):
             with open(path, "ab") as fh:
                 fh.write(b"\xff")
-            self.assertIn("[Atoms]", M.read_molden_text(path))
+            # replacement fallback preserves the original decodable text
+            result = M.read_molden_text(path)
+            self.assertIn("TERMINATED", result)

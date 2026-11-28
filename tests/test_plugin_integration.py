@@ -1,5 +1,5 @@
 """
-Integration tests for orca_result_analyzer/__init__.py
+Integration tests for molden_analyzer/__init__.py
 Verifies the plugin contract (file opener, drop handler) without Qt.
 
 Two execution modes
@@ -60,12 +60,12 @@ _install_stubs()
 sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(__file__), "..")))
 
 # Clean up placeholder parent package if stubbed by other tests
-if "orca_result_analyzer" in sys.modules:
-    _mod = sys.modules["orca_result_analyzer"]
+if "molden_analyzer" in sys.modules:
+    _mod = sys.modules["molden_analyzer"]
     if not hasattr(_mod, "initialize") or getattr(_mod, "__file__", None) is None:
-        sys.modules.pop("orca_result_analyzer")
+        sys.modules.pop("molden_analyzer")
 
-from orca_result_analyzer import initialize, PLUGIN_NAME, PLUGIN_VERSION  # noqa: E402
+from molden_analyzer import initialize, PLUGIN_NAME, PLUGIN_VERSION  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

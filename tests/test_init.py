@@ -1,13 +1,13 @@
 """
 tests/test_init.py
-Unit tests for orca_result_analyzer/__init__.py.
+Unit tests for molden_analyzer/__init__.py.
 
 Tests plugin metadata, initialize() registration contract, and the
 handle_drop() detection logic (non-Qt paths only).
 
 PySide6 is stubbed at module level since __init__.py imports
 QMessageBox and QFileDialog unconditionally.  The Qt-dependent code
-paths inside open_orca_file() (QApplication, OrcaResultAnalyzerDialog, etc.)
+paths inside open_orca_file() (QApplication, MoldenAnalyzerDialog, etc.)
 are not exercised here because they require a live display.
 """
 
@@ -57,16 +57,16 @@ def _install_qt_stubs():
 
 
 def _load_init_module():
-    """Load orca_result_analyzer/__init__.py directly, bypassing Qt."""
+    """Load molden_analyzer/__init__.py directly, bypassing Qt."""
     _install_qt_stubs()
 
     init_src = os.path.normpath(
-        os.path.join(_SRC_DIR, "orca_result_analyzer", "__init__.py")
+        os.path.join(_SRC_DIR, "molden_analyzer", "__init__.py")
     )
-    spec = importlib.util.spec_from_file_location("orca_result_analyzer_init", init_src)
+    spec = importlib.util.spec_from_file_location("molden_analyzer_init", init_src)
     mod = importlib.util.module_from_spec(spec)
-    mod.__package__ = "orca_result_analyzer"
-    sys.modules["orca_result_analyzer_init"] = mod
+    mod.__package__ = "molden_analyzer"
+    sys.modules["molden_analyzer_init"] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -276,7 +276,7 @@ class TestContextRegistryAPI(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestExtensionsMenuAction — Extensions/ORCA Result Analyzer registered in initialize()
+# TestExtensionsMenuAction — Extensions/Molden Analyzer registered in initialize()
 # ---------------------------------------------------------------------------
 
 
@@ -286,10 +286,10 @@ class TestExtensionsMenuAction(unittest.TestCase):
         _init_mod.initialize(self.ctx)
 
     def test_extensions_menu_action_registered(self):
-        self.assertIn("Extensions/ORCA Result Analyzer", self.ctx.menu_actions)
+        self.assertIn("Extensions/Molden Analyzer", self.ctx.menu_actions)
 
     def test_extensions_menu_action_is_callable(self):
-        action = self.ctx.menu_actions.get("Extensions/ORCA Result Analyzer")
+        action = self.ctx.menu_actions.get("Extensions/Molden Analyzer")
         self.assertTrue(callable(action))
 
 
@@ -360,7 +360,7 @@ class TestOpenAnalyzerEmpty(unittest.TestCase):
         original = _init_mod._open_orca_analyzer_empty
         _init_mod._open_orca_analyzer_empty = lambda c: calls.append(c)
         try:
-            ctx.menu_actions["Extensions/ORCA Result Analyzer"]()
+            ctx.menu_actions["Extensions/Molden Analyzer"]()
             self.assertEqual(len(calls), 1)
             self.assertIs(calls[0], ctx)
         finally:
@@ -395,7 +395,7 @@ def _real_utils_module():
     """Load the real utils.py directly.
 
     Several other test files in this suite install a bare-bones fake module
-    at sys.modules["orca_result_analyzer.utils"] (for their own isolated
+    at sys.modules["molden_analyzer.utils"] (for their own isolated
     imports) and never clean it up, so by the time the full suite runs, that
     slot may hold a stub whose clear_atom_color_overrides (if present at all)
     is a no-op MagicMock. _on_document_reset()'s deferred `from .utils import
@@ -403,8 +403,8 @@ def _real_utils_module():
     of the real implementation. Tests that need the real dict-clearing
     behavior swap this module in for the duration of the test.
     """
-    path = os.path.normpath(os.path.join(_SRC_DIR, "orca_result_analyzer", "utils.py"))
-    spec = importlib.util.spec_from_file_location("orca_result_analyzer.utils", path)
+    path = os.path.normpath(os.path.join(_SRC_DIR, "molden_analyzer", "utils.py"))
+    spec = importlib.util.spec_from_file_location("molden_analyzer.utils", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -414,14 +414,14 @@ class TestDocumentResetHandler(unittest.TestCase):
     def setUp(self):
         self.ctx = StubContext()
         _init_mod.initialize(self.ctx)
-        self._original_utils_mod = sys.modules.get("orca_result_analyzer.utils")
-        sys.modules["orca_result_analyzer.utils"] = _real_utils_module()
+        self._original_utils_mod = sys.modules.get("molden_analyzer.utils")
+        sys.modules["molden_analyzer.utils"] = _real_utils_module()
 
     def tearDown(self):
         if self._original_utils_mod is not None:
-            sys.modules["orca_result_analyzer.utils"] = self._original_utils_mod
+            sys.modules["molden_analyzer.utils"] = self._original_utils_mod
         else:
-            sys.modules.pop("orca_result_analyzer.utils", None)
+            sys.modules.pop("molden_analyzer.utils", None)
 
     def test_registers_document_reset_handler(self):
         self.assertEqual(len(self.ctx.document_reset_handlers), 1)
@@ -545,17 +545,17 @@ class TestOpenOrcaFileExistingWindow(unittest.TestCase):
         self.previous = MagicMock()
         self.ctx.register_window("analyzer", self.previous)
         self.parser = object()
-        self.loading = types.ModuleType("orca_result_analyzer.loading")
-        self.loading.load_orca_parser = MagicMock(return_value=self.parser)
-        self.utils = types.ModuleType("orca_result_analyzer.utils")
+        self.loading = types.ModuleType("molden_analyzer.loading")
+        self.loading.load_molden_parser = MagicMock(return_value=self.parser)
+        self.utils = types.ModuleType("molden_analyzer.utils")
         self.utils.clear_atom_color_overrides = MagicMock()
         self.utils.sync_main_window_file = MagicMock()
-        self.gui = types.ModuleType("orca_result_analyzer.gui")
-        self.gui.OrcaResultAnalyzerDialog = MagicMock()
+        self.gui = types.ModuleType("molden_analyzer.gui")
+        self.gui.MoldenAnalyzerDialog = MagicMock()
         siblings = {
-            "orca_result_analyzer.loading": self.loading,
-            "orca_result_analyzer.utils": self.utils,
-            "orca_result_analyzer.gui": self.gui,
+            "molden_analyzer.loading": self.loading,
+            "molden_analyzer.utils": self.utils,
+            "molden_analyzer.gui": self.gui,
         }
         modules = patch.dict(sys.modules, siblings)
         modules.start()
@@ -566,7 +566,7 @@ class TestOpenOrcaFileExistingWindow(unittest.TestCase):
         _init_mod._open_orca_file("new.out", self.ctx)
         self.previous.close.assert_called_once()
         self.assertIs(self.ctx.get_window("analyzer"), self.previous)
-        self.gui.OrcaResultAnalyzerDialog.assert_not_called()
+        self.gui.MoldenAnalyzerDialog.assert_not_called()
         self.utils.clear_atom_color_overrides.assert_not_called()
         self.utils.sync_main_window_file.assert_not_called()
 
@@ -574,9 +574,9 @@ class TestOpenOrcaFileExistingWindow(unittest.TestCase):
         self.previous.close.return_value = True
         _init_mod._open_orca_file("new.out", self.ctx)
         self.previous.close.assert_called_once()
-        window = self.gui.OrcaResultAnalyzerDialog.return_value
+        window = self.gui.MoldenAnalyzerDialog.return_value
         self.assertIs(self.ctx.get_window("analyzer"), window)
-        self.assertIs(self.gui.OrcaResultAnalyzerDialog.call_args.args[1], self.parser)
+        self.assertIs(self.gui.MoldenAnalyzerDialog.call_args.args[1], self.parser)
         self.utils.clear_atom_color_overrides.assert_called_once()
         self.assertEqual(self.utils.sync_main_window_file.call_args.args[1], "new.out")
         window.show.assert_called_once()
@@ -600,17 +600,17 @@ class TestOpenAnalyzerEmptyReuseBranch(unittest.TestCase):
             self.built.append(win)
             return win
 
-        gui_stub = types.ModuleType("orca_result_analyzer.gui")
-        gui_stub.OrcaResultAnalyzerDialog = _factory
-        utils_stub = types.ModuleType("orca_result_analyzer.utils")
+        gui_stub = types.ModuleType("molden_analyzer.gui")
+        gui_stub.MoldenAnalyzerDialog = _factory
+        utils_stub = types.ModuleType("molden_analyzer.utils")
         utils_stub.clear_atom_color_overrides = MagicMock()
 
         self._saved = {
             k: sys.modules.get(k)
-            for k in ("orca_result_analyzer.gui", "orca_result_analyzer.utils")
+            for k in ("molden_analyzer.gui", "molden_analyzer.utils")
         }
-        sys.modules["orca_result_analyzer.gui"] = gui_stub
-        sys.modules["orca_result_analyzer.utils"] = utils_stub
+        sys.modules["molden_analyzer.gui"] = gui_stub
+        sys.modules["molden_analyzer.utils"] = utils_stub
 
     def tearDown(self):
         for k, v in self._saved.items():

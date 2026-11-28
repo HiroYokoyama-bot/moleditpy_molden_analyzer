@@ -1,6 +1,6 @@
 """
 tests/test_gui_launchers.py
-Covers how OrcaResultAnalyzerDialog opens each analysis window: the data guard
+Covers how MoldenAnalyzerDialog opens each analysis window: the data guard
 that refuses to open one without results, the single-instance rule that closes
 a previous window first, and the teardown that closes every tracked dialog.
 
@@ -62,7 +62,7 @@ class _LauncherCase(unittest.TestCase):
         self.parser.filename = self.path
         self.parser.data = {}
 
-        self.dlg = G.OrcaResultAnalyzerDialog(
+        self.dlg = G.MoldenAnalyzerDialog(
             MagicMock(), self.parser, self.path, context=MagicMock()
         )
         # Opening a window redraws the 3D structure; that path is covered

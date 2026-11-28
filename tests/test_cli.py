@@ -1,6 +1,6 @@
 """
 tests/test_cli.py
-Covers orca_result_analyzer/cli.py: ``moleditpy -r orca_result_analyzer parse``,
+Covers molden_analyzer/cli.py: ``moleditpy -r molden_analyzer parse``,
 which reads an output file without a window and prints a summary or JSON.
 """
 

@@ -22,7 +22,7 @@ import os
 import unittest
 
 _SRC_DIR = os.path.normpath(
-    os.path.join(os.path.dirname(__file__), "..", "orca_result_analyzer")
+    os.path.join(os.path.dirname(__file__), "..", "molden_analyzer")
 )
 
 

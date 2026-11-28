@@ -1,6 +1,6 @@
 """
 tests/test_gif_export.py
-Unit tests for orca_result_analyzer/gif_export.py (pure Python, no Qt stubs required).
+Unit tests for molden_analyzer/gif_export.py (pure Python, no Qt stubs required).
 """
 
 import os
@@ -13,7 +13,7 @@ from PIL import Image
 
 _SRC = os.path.normpath(
     os.path.join(
-        os.path.dirname(__file__), "..", "orca_result_analyzer", "gif_export.py"
+        os.path.dirname(__file__), "..", "molden_analyzer", "gif_export.py"
     )
 )
 

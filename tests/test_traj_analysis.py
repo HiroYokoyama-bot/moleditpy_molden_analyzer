@@ -132,12 +132,12 @@ def _install_stubs(force=False):
     _mpl_qtagg.NavigationToolbar2QT = MagicMock()
     sys.modules["matplotlib.backends.backend_qtagg"] = _mpl_qtagg
 
-    # --- orca_result_analyzer package stubs (for relative imports) ---
-    _orca_pkg = types.ModuleType("orca_result_analyzer")
-    _orca_pkg.__path__ = [os.path.join(_SRC_DIR, "orca_result_analyzer")]
-    _orca_pkg.__package__ = "orca_result_analyzer"
+    # --- molden_analyzer package stubs (for relative imports) ---
+    _orca_pkg = types.ModuleType("molden_analyzer")
+    _orca_pkg.__path__ = [os.path.join(_SRC_DIR, "molden_analyzer")]
+    _orca_pkg.__package__ = "molden_analyzer"
 
-    _orca_utils = types.ModuleType("orca_result_analyzer.utils")
+    _orca_utils = types.ModuleType("molden_analyzer.utils")
     _orca_utils.get_default_export_path = (
         lambda base, suffix="_analyzed", extension="": ""
     )
@@ -147,18 +147,18 @@ def _install_stubs(force=False):
     _orca_utils.determine_bonds_without_dummies = (
         lambda mol, charge=0, bond_orders=True: None  # no-op stub
     )
-    _orca_utils.list_orca_output_files = lambda directory: []  # no-op stub
+    _orca_utils.list_molden_files = lambda directory: []  # no-op stub
     _orca_utils.clear_atom_color_overrides = lambda mw: None  # no-op stub
     _orca_utils.notify = lambda owner, message, timeout=3000: False  # no-op stub
 
-    _orca_spectrum = types.ModuleType("orca_result_analyzer.spectrum_widget")
+    _orca_spectrum = types.ModuleType("molden_analyzer.spectrum_widget")
     _orca_spectrum.SpectrumWidget = MagicMock()
 
     sys.modules.update(
         {
-            "orca_result_analyzer": _orca_pkg,
-            "orca_result_analyzer.utils": _orca_utils,
-            "orca_result_analyzer.spectrum_widget": _orca_spectrum,
+            "molden_analyzer": _orca_pkg,
+            "molden_analyzer.utils": _orca_utils,
+            "molden_analyzer.spectrum_widget": _orca_spectrum,
         }
     )
 
@@ -172,14 +172,14 @@ def _install_stubs(force=False):
 def _load_traj_module():
     _install_stubs(force=True)
     src = os.path.normpath(
-        os.path.join(_SRC_DIR, "orca_result_analyzer", "traj_analysis.py")
+        os.path.join(_SRC_DIR, "molden_analyzer", "traj_analysis.py")
     )
     spec = importlib.util.spec_from_file_location(
-        "orca_result_analyzer.traj_analysis", src
+        "molden_analyzer.traj_analysis", src
     )
     mod = importlib.util.module_from_spec(spec)
-    mod.__package__ = "orca_result_analyzer"
-    sys.modules["orca_result_analyzer.traj_analysis"] = mod
+    mod.__package__ = "molden_analyzer"
+    sys.modules["molden_analyzer.traj_analysis"] = mod
     spec.loader.exec_module(mod)
     return mod
 

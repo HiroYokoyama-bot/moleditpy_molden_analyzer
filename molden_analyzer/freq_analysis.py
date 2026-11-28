@@ -626,7 +626,7 @@ class FrequencyDialog(QDialog):
         self.chk_dipole = QCheckBox("Show Dipole Change")
         self.chk_dipole.setChecked(False)
         self.chk_dipole.setToolTip(
-            "Draw this mode's transition dipole derivative (ORCA's TX/TY/TZ) as a\n"
+            "Draw this mode's transition dipole derivative as a\n"
             "single arrow from the molecular centroid. Its direction is the way\n"
             "the dipole moves as the mode is walked; an IR-inactive mode has\n"
             "essentially none, which is why its arrow disappears."
@@ -678,7 +678,10 @@ class FrequencyDialog(QDialog):
         dip_bot_row.addStretch()
         dip_layout.addLayout(dip_bot_row)
         dip_layout.addStretch()
-        self.vec_tabs.addTab(dipole_tab, "Dipole Change")
+        # Molden files carry no dipole derivatives; the tab appears only when
+        # the modes were given one.
+        if any(m.get("dipole_deriv") is not None for m in self.frequencies or []):
+            self.vec_tabs.addTab(dipole_tab, "Dipole Change")
 
         main_layout.addWidget(vec_group)
 
@@ -1068,7 +1071,7 @@ class FrequencyDialog(QDialog):
     def update_dipole_view(self):
         """Draw the selected mode's dipole-change arrow, if it is wanted.
 
-        The vector is ORCA's transition dipole derivative for the mode, in
+        The vector is the mode's transition dipole derivative, in
         atomic units. It is a single molecule-wide quantity, not a per-atom
         one, so it is drawn once from the centroid rather than glyphed onto
         every atom like the displacement vectors.

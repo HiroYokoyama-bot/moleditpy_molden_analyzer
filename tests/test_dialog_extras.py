@@ -24,7 +24,6 @@ import gui_harness  # noqa: E402
 
 M = gui_harness.load_isolated("mo_analysis")
 F = gui_harness.load_isolated("freq_analysis")
-C = gui_harness.load_isolated("charge_analysis")
 
 
 def _redirect_module_dir(case, module):
@@ -140,31 +139,6 @@ class TestMOPresets(_MOCase):
         warn.assert_called_once()
         self.assertIn("Default", self.dlg.presets)
 
-    def test_the_orca_input_snippet_is_copied(self):
-        clipboard = MagicMock()
-        with patch.object(M.QApplication, "clipboard", return_value=clipboard):
-            self.dlg.copy_orca_input()
-        text = clipboard.setText.call_args.args[0]
-        self.assertIn("Print[P_Basis]", text)
-        self.assertIn("Print[P_Mos]", text)
-
-
-# ---------------------------------------------------------------------------
-# FrequencyDialog mode selection
-# ---------------------------------------------------------------------------
-
-
-def _frequencies():
-    trivial = [
-        {"freq": v, "ir": 0.0, "raman": 0.0, "vector": [[0.0, 0.0, 0.0]] * 3}
-        for v in (0.01, 0.02, 0.03, 0.04, 0.05, 0.06)
-    ]
-    real = [
-        {"freq": 1600.0, "ir": 55.0, "raman": 3.0, "vector": [[0.0, 0.1, 0.0]] * 3},
-        {"freq": 3200.0, "ir": 5.0, "raman": 9.0, "vector": [[0.0, 0.0, 0.1]] * 3},
-    ]
-    return trivial + real
-
 
 class _FreqCase(unittest.TestCase):
     def setUp(self):
@@ -239,112 +213,6 @@ def _charges():
             {"atom_idx": 1, "atom_sym": "H", "charge": 0.21, "spin": 0.0},
         ]
     }
-
-
-class _ChargeCase(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = self._tmp.name
-        self.addCleanup(self._tmp.cleanup)
-        _redirect_module_dir(self, C)
-
-        self.plotter = MagicMock()
-        self.host = MagicMock()
-        self.host.mw.plotter = self.plotter
-        self.host.mw.view_3d_manager._plugin_color_overrides = {}
-        self.host.file_path = os.path.join(self.tmp, "job.out")
-        self.host.parser.data = {"coords": [[0.0, 0.0, 0.0], [0.96, 0.0, 0.0]]}
-
-        self.dlg = C.ChargeDialog(self.host, _charges())
-        self.dlg.parent_dlg = self.host
-
-    def _scheme_prompt(self, name, n_colors, colours, name_ok=True, count_ok=True):
-        """edit_custom_scheme asks for a name, a colour count, then each colour.
-
-        charge_analysis imports both dialogs at module level, so patch the
-        bindings captured at load time.
-        """
-        prompt = MagicMock()
-        prompt.getText.return_value = (name, name_ok)
-        prompt.getInt.return_value = (n_colors, count_ok)
-
-        picked = []
-        for hexval in colours:
-            colour = MagicMock()
-            colour.isValid.return_value = hexval is not None
-            colour.name.return_value = hexval
-            picked.append(colour)
-        colour_dialog = MagicMock()
-        colour_dialog.getColor.side_effect = picked
-
-        class _Both:
-            def __enter__(inner):
-                inner._a = patch.object(C, "QInputDialog", prompt)
-                inner._b = patch.object(C, "QColorDialog", colour_dialog)
-                inner._a.start()
-                inner._b.start()
-                return inner
-
-            def __exit__(inner, *exc):
-                inner._b.stop()
-                inner._a.stop()
-                return False
-
-        return _Both()
-
-
-class TestChargeSchemes(_ChargeCase):
-    def test_the_builtin_schemes_are_available(self):
-        self.assertGreater(len(self.dlg.schemes), 0)
-
-    def test_a_custom_scheme_is_registered(self):
-        with self._scheme_prompt("Mine", 2, ["#000000", "#ffffff"]):
-            self.dlg.edit_custom_scheme()
-        self.assertIn("Custom: Mine", self.dlg.schemes)
-
-    def test_a_custom_scheme_keeps_its_colours(self):
-        with self._scheme_prompt("Mine", 2, ["#000000", "#ffffff"]):
-            self.dlg.edit_custom_scheme()
-        self.assertEqual(self.dlg.schemes["Custom: Mine"], ["#000000", "#ffffff"])
-
-    def test_a_custom_scheme_becomes_the_selection(self):
-        with self._scheme_prompt("Mine", 2, ["#000000", "#ffffff"]):
-            self.dlg.edit_custom_scheme()
-        self.assertEqual(self.dlg.combo_scheme.currentText(), "Custom: Mine")
-
-    def test_a_three_colour_scheme_is_accepted(self):
-        with self._scheme_prompt("Tri", 3, ["#ff0000", "#ffffff", "#0000ff"]):
-            self.dlg.edit_custom_scheme()
-        self.assertEqual(len(self.dlg.schemes["Custom: Tri"]), 3)
-
-    def test_cancelling_the_name_prompt_registers_nothing(self):
-        before = set(self.dlg.schemes)
-        with self._scheme_prompt("", 2, [], name_ok=False):
-            self.dlg.edit_custom_scheme()
-        self.assertEqual(set(self.dlg.schemes), before)
-
-    def test_cancelling_the_colour_count_registers_nothing(self):
-        before = set(self.dlg.schemes)
-        with self._scheme_prompt("Mine", 2, [], count_ok=False):
-            self.dlg.edit_custom_scheme()
-        self.assertEqual(set(self.dlg.schemes), before)
-
-    def test_cancelling_a_colour_picker_registers_nothing(self):
-        before = set(self.dlg.schemes)
-        with self._scheme_prompt("Mine", 2, ["#000000", None]):
-            self.dlg.edit_custom_scheme()
-        self.assertEqual(set(self.dlg.schemes), before)
-
-    def test_a_custom_scheme_is_persisted(self):
-        # charge_analysis derives the settings path from its module directory
-        # inside each method rather than storing it on the dialog.
-        with self._scheme_prompt("Mine", 2, ["#000000", "#ffffff"]):
-            self.dlg.edit_custom_scheme()
-        saved = json.load(
-            open(os.path.join(self.tmp, "settings.json"), encoding="utf-8")
-        )
-        self.assertIn("Mine", json.dumps(saved))
-
 
 if __name__ == "__main__":
     unittest.main()

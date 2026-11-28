@@ -140,13 +140,13 @@ if "matplotlib.backends.backend_qtagg" not in sys.modules:
 if "pyvista" not in sys.modules:
     sys.modules["pyvista"] = MagicMock()
 
-from orca_result_analyzer.gui import OrcaResultAnalyzerDialog  # noqa: E402
-from orca_result_analyzer.parser import OrcaParser  # noqa: E402
+from molden_analyzer.gui import MoldenAnalyzerDialog  # noqa: E402
+from molden_analyzer.parser import MoldenParser  # noqa: E402
 
 
 # Keep patches attached to the module captured by this dialog class. Other
 # test modules temporarily replace package/module attributes during collection.
-_GUI_MODULE = sys.modules[OrcaResultAnalyzerDialog.__module__]
+_GUI_MODULE = sys.modules[MoldenAnalyzerDialog.__module__]
 
 
 def _patch_gui(target, *args, **kwargs):
@@ -159,9 +159,9 @@ def _patch_gui(target, *args, **kwargs):
 
 class TestLoadFileClearsAtomColorOverrides(unittest.TestCase):
     def _make_dialog(self):
-        parser = OrcaParser()
+        parser = MoldenParser()
         ctx = MagicMock()
-        dlg = OrcaResultAnalyzerDialog(None, parser, "", ctx)
+        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
         # Avoid exercising the rest of load_file's file-parsing machinery —
         # only the reset-on-load wiring at the top of the method matters here.
         dlg.close_all_sub_dialogs = MagicMock()
@@ -207,7 +207,7 @@ class TestCloseDeregistersTheWindow(unittest.TestCase):
     """
 
     def _make_dialog(self, ctx):
-        return OrcaResultAnalyzerDialog(None, OrcaParser(), "", ctx)
+        return MoldenAnalyzerDialog(None, MoldenParser(), "", ctx)
 
     def test_close_event_deregisters(self):
         ctx = MagicMock()

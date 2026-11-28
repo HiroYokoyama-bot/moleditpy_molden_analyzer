@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-HELPER = Path(__file__).resolve().parents[1] / "orca_result_analyzer/_qt_callbacks.py"
+HELPER = Path(__file__).resolve().parents[1] / "molden_analyzer/_qt_callbacks.py"
 
 
 def load_helper(application):

@@ -1,6 +1,6 @@
 """
 tests/test_gui_load_file.py
-Covers OrcaResultAnalyzerDialog.load_file: encoding fallback, the NEB
+Covers MoldenAnalyzerDialog.load_file: encoding fallback, the NEB
 trajectory auto-load that upgrades a path summary to real frames, and the
 state reset that has to happen when a new result replaces the previous one.
 """
@@ -56,7 +56,7 @@ class _LoadCase(unittest.TestCase):
         self.parser.filename = self.first
         self.parser.data = {}
 
-        self.dlg = G.OrcaResultAnalyzerDialog(
+        self.dlg = G.MoldenAnalyzerDialog(
             self.mw, self.parser, self.first, context=self.context
         )
         # Drawing needs a live 3D viewer; covered separately.
@@ -77,7 +77,7 @@ class TestLoadFile(_LoadCase):
         child.close.return_value = False
         self.dlg.nmr_dlg = child
         before = self.dlg.file_path
-        with patch.object(G, "load_orca_parser") as load:
+        with patch.object(G, "load_molden_parser") as load:
             self.dlg.load_file(self._write("second.out", OUT_TEXT))
         load.assert_not_called()
         self.assertEqual(self.dlg.file_path, before)
@@ -135,12 +135,12 @@ class TestLoadFile(_LoadCase):
 
     def test_cancelling_the_load_keeps_the_previous_result(self):
         before = self.dlg.file_path
-        with patch.object(G, "load_orca_parser", return_value=None):
+        with patch.object(G, "load_molden_parser", return_value=None):
             self.dlg.load_file(self._write("second.out", OUT_TEXT))
         self.assertEqual(self.dlg.file_path, before)
 
     def test_cancelling_the_load_is_reported(self):
-        with patch.object(G, "load_orca_parser", return_value=None):
+        with patch.object(G, "load_molden_parser", return_value=None):
             self.dlg.load_file(self._write("second.out", OUT_TEXT))
         self.assertTrue(
             any(

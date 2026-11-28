@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 
-HELPER = Path(__file__).resolve().parents[1] / "orca_result_analyzer/_qt_callbacks.py"
+HELPER = Path(__file__).resolve().parents[1] / "molden_analyzer/_qt_callbacks.py"
 
 
 class QueuedCallbackTests(unittest.TestCase):

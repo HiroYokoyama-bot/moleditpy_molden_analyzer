@@ -135,13 +135,13 @@ if "matplotlib.backends.backend_qtagg" not in sys.modules:
 if "pyvista" not in sys.modules:
     sys.modules["pyvista"] = MagicMock()
 
-from orca_result_analyzer.gui import OrcaResultAnalyzerDialog  # noqa: E402
-from orca_result_analyzer.parser import OrcaParser  # noqa: E402
+from molden_analyzer.gui import MoldenAnalyzerDialog  # noqa: E402
+from molden_analyzer.parser import MoldenParser  # noqa: E402
 
 
 # Keep patches attached to the module captured by this dialog class. Other
 # test modules temporarily replace package/module attributes during collection.
-_GUI_MODULE = sys.modules[OrcaResultAnalyzerDialog.__module__]
+_GUI_MODULE = sys.modules[MoldenAnalyzerDialog.__module__]
 
 
 def _patch_gui(target, *args, **kwargs):
@@ -156,12 +156,12 @@ class TestAboutMenu(unittest.TestCase):
     @_patch_gui("QMessageBox.about", create=True)
     def test_show_about(self, mock_about):
         """Test that show_about calls QMessageBox.about."""
-        parser = OrcaParser()
+        parser = MoldenParser()
         # Mock Context
         ctx = MagicMock()
 
         # Instantiate Dialog
-        dlg = OrcaResultAnalyzerDialog(None, parser, "", ctx)
+        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
 
         # Call show_about directly
         dlg.show_about()
@@ -171,23 +171,23 @@ class TestAboutMenu(unittest.TestCase):
         args = mock_about.call_args[0]
 
         self.assertIs(args[0], dlg)
-        self.assertEqual(args[1], "About ORCA Result Analyzer")
+        self.assertEqual(args[1], "About Molden Analyzer")
         self.assertIn("Author:</b> Hiromichi Yokoyama", args[2])
         self.assertIn("GitHub:", args[2])
 
     def test_open_file_no_shift(self):
         """Test that open_file calls getOpenFileName when Shift is not pressed."""
         from unittest.mock import patch
-        from orca_result_analyzer.gui import Qt
+        from molden_analyzer.gui import Qt
 
         no_mod = Qt.KeyboardModifier.NoModifier
 
         if hasattr(no_mod, "mock_add_spec") or "Mock" in type(no_mod).__name__:
             no_mod.__and__ = MagicMock(return_value=0)
 
-        parser = OrcaParser()
+        parser = MoldenParser()
         ctx = MagicMock()
-        dlg = OrcaResultAnalyzerDialog(None, parser, "", ctx)
+        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
 
         dlg.open_directory = MagicMock()
 
@@ -206,16 +206,16 @@ class TestAboutMenu(unittest.TestCase):
     def test_open_file_with_shift(self):
         """Test that open_file calls open_directory instead when Shift is pressed."""
         from unittest.mock import patch
-        from orca_result_analyzer.gui import Qt
+        from molden_analyzer.gui import Qt
 
         shift_mod = Qt.KeyboardModifier.ShiftModifier
 
         if hasattr(shift_mod, "mock_add_spec") or "Mock" in type(shift_mod).__name__:
             shift_mod.__and__ = MagicMock(return_value=1)
 
-        parser = OrcaParser()
+        parser = MoldenParser()
         ctx = MagicMock()
-        dlg = OrcaResultAnalyzerDialog(None, parser, "", ctx)
+        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
 
         dlg.open_directory = MagicMock()
 
@@ -235,10 +235,10 @@ class TestAboutMenu(unittest.TestCase):
         """Test that show_convergence_graph_direct opens the graph dialog."""
         from unittest.mock import patch
 
-        parser = OrcaParser()
+        parser = MoldenParser()
         parser.data["scan_steps"] = [{"convergence": {"rms gradient": 0.001}}]
         ctx = MagicMock()
-        dlg = OrcaResultAnalyzerDialog(None, parser, "", ctx)
+        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
 
         with _patch_gui("ConvergenceGraphDialog") as mock_graph_dlg:
             dlg.show_convergence_graph_direct()
@@ -248,17 +248,17 @@ class TestAboutMenu(unittest.TestCase):
     def test_show_forces_no_shift(self):
         """Test that show_forces opens ForceViewerDialog when Shift is not pressed."""
         from unittest.mock import patch
-        from orca_result_analyzer.gui import Qt
+        from molden_analyzer.gui import Qt
 
         no_mod = Qt.KeyboardModifier.NoModifier
 
         if hasattr(no_mod, "mock_add_spec") or "Mock" in type(no_mod).__name__:
             no_mod.__and__ = MagicMock(return_value=0)
 
-        parser = OrcaParser()
+        parser = MoldenParser()
         parser.data["gradients"] = [{"atom_idx": 0, "vector": [0.0, 0.0, 0.0]}]
         ctx = MagicMock()
-        dlg = OrcaResultAnalyzerDialog(None, parser, "", ctx)
+        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
 
         with _patch_gui(
             "QApplication.keyboardModifiers",
@@ -271,18 +271,18 @@ class TestAboutMenu(unittest.TestCase):
     def test_show_forces_with_shift(self):
         """Test that show_forces opens ConvergenceGraphDialog directly when Shift is pressed."""
         from unittest.mock import patch
-        from orca_result_analyzer.gui import Qt
+        from molden_analyzer.gui import Qt
 
         shift_mod = Qt.KeyboardModifier.ShiftModifier
 
         if hasattr(shift_mod, "mock_add_spec") or "Mock" in type(shift_mod).__name__:
             shift_mod.__and__ = MagicMock(return_value=1)
 
-        parser = OrcaParser()
+        parser = MoldenParser()
         parser.data["gradients"] = [{"atom_idx": 0, "vector": [0.0, 0.0, 0.0]}]
         parser.data["scan_steps"] = [{"convergence": {"rms gradient": 0.001}}]
         ctx = MagicMock()
-        dlg = OrcaResultAnalyzerDialog(None, parser, "", ctx)
+        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
 
         with _patch_gui(
             "QApplication.keyboardModifiers",
@@ -299,13 +299,13 @@ class TestAboutMenu(unittest.TestCase):
         from unittest.mock import patch
         import os
 
-        parser = OrcaParser()
+        parser = MoldenParser()
         ctx = MagicMock()
-        dlg = OrcaResultAnalyzerDialog(None, parser, "", ctx)
+        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
         dlg.load_file = MagicMock()
 
         with _patch_gui(
-            "list_orca_output_files",
+            "list_molden_files",
             return_value=["only_one.out"],
         ):
             with _patch_gui("_DirectoryFilePicker") as mock_picker:
@@ -319,13 +319,13 @@ class TestAboutMenu(unittest.TestCase):
         from unittest.mock import patch
         from PySide6.QtWidgets import QDialog
 
-        parser = OrcaParser()
+        parser = MoldenParser()
         ctx = MagicMock()
-        dlg = OrcaResultAnalyzerDialog(None, parser, "", ctx)
+        dlg = MoldenAnalyzerDialog(None, parser, "", ctx)
         dlg.load_file = MagicMock()
 
         with _patch_gui(
-            "list_orca_output_files",
+            "list_molden_files",
             return_value=["one.out", "two.out"],
         ):
             with _patch_gui("_DirectoryFilePicker") as mock_picker:

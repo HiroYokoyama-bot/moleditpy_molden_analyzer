@@ -327,14 +327,14 @@ def _install_stubs():
     _pv.Arrow = MagicMock
 
     # spectrum_widget stub
-    _sw = types.ModuleType("orca_result_analyzer.spectrum_widget")
+    _sw = types.ModuleType("molden_analyzer.spectrum_widget")
     _sw.SpectrumWidget = MagicMock
 
     # utils stub — notify() is pulled in from the real module (no Qt
     # dependency) so its owner-chain resolution is genuinely exercised.
-    from orca_result_analyzer.utils import notify as _real_notify
+    from molden_analyzer.utils import notify as _real_notify
 
-    _ut = types.ModuleType("orca_result_analyzer.utils")
+    _ut = types.ModuleType("molden_analyzer.utils")
     _ut.get_default_export_path = MagicMock(return_value="")
     _ut.clear_atom_color_overrides = MagicMock()
     _ut.save_json_atomic = MagicMock()
@@ -379,8 +379,8 @@ def _install_stubs():
     sys.modules.update(
         {
             "pyvista": _pv,
-            "orca_result_analyzer.spectrum_widget": _sw,
-            "orca_result_analyzer.utils": _ut,
+            "molden_analyzer.spectrum_widget": _sw,
+            "molden_analyzer.utils": _ut,
             "PIL": _pil,
             "freq_analysis_test_stubs_installed": types.ModuleType("marker"),
         }
@@ -389,10 +389,10 @@ def _install_stubs():
 
 def _load_freq_analysis():
     _install_stubs()
-    path = os.path.join(_SRC_DIR, "orca_result_analyzer", "freq_analysis.py")
+    path = os.path.join(_SRC_DIR, "molden_analyzer", "freq_analysis.py")
     spec = importlib.util.spec_from_file_location("freq_analysis_mod", path)
     mod = importlib.util.module_from_spec(spec)
-    mod.__package__ = "orca_result_analyzer"
+    mod.__package__ = "molden_analyzer"
     sys.modules["freq_analysis_mod"] = mod
     spec.loader.exec_module(mod)
     return mod

@@ -1,6 +1,6 @@
 """
 tests/test_utils.py
-Unit tests for orca_result_analyzer/utils.py (pure Python, no stubs required).
+Unit tests for molden_analyzer/utils.py (pure Python, no stubs required).
 """
 
 import json
@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 _SRC = os.path.normpath(
-    os.path.join(os.path.dirname(__file__), "..", "orca_result_analyzer", "utils.py")
+    os.path.join(os.path.dirname(__file__), "..", "molden_analyzer", "utils.py")
 )
 
 
@@ -29,7 +29,7 @@ _utils = _load_utils()
 get_default_export_path = _utils.get_default_export_path
 normalize_atom_symbol = _utils.normalize_atom_symbol
 determine_bonds_without_dummies = _utils.determine_bonds_without_dummies
-list_orca_output_files = _utils.list_orca_output_files
+list_molden_files = _utils.list_molden_files
 clear_atom_color_overrides = _utils.clear_atom_color_overrides
 sync_main_window_file = _utils.sync_main_window_file
 save_json_atomic = _utils.save_json_atomic
@@ -207,7 +207,7 @@ import tempfile  # noqa: E402
 
 
 class TestListOrcaOutputFiles(unittest.TestCase):
-    """Tests for list_orca_output_files() — pure Python, no RDKit or Qt needed."""
+    """Tests for list_molden_files() — pure Python, no RDKit or Qt needed."""
 
     def _make_dir(self, filenames):
         """Create a temp directory containing files with the given names."""
@@ -218,30 +218,30 @@ class TestListOrcaOutputFiles(unittest.TestCase):
 
     def test_returns_only_out_files(self):
         d = self._make_dir(["job.out", "job.inp", "job.xyz", "result.out"])
-        result = list_orca_output_files(d)
+        result = list_molden_files(d)
         self.assertEqual(result, ["job.out", "result.out"])
 
     def test_case_insensitive(self):
         d = self._make_dir(["A.OUT", "b.Out", "c.out"])
-        result = list_orca_output_files(d)
+        result = list_molden_files(d)
         self.assertEqual(len(result), 3)
         self.assertIn("A.OUT", result)
 
     def test_sorted_alphabetically(self):
         d = self._make_dir(["z.out", "a.out", "m.out"])
-        result = list_orca_output_files(d)
+        result = list_molden_files(d)
         self.assertEqual(result, ["a.out", "m.out", "z.out"])
 
     def test_empty_directory_returns_empty_list(self):
         d = self._make_dir([])
-        self.assertEqual(list_orca_output_files(d), [])
+        self.assertEqual(list_molden_files(d), [])
 
     def test_no_out_files_returns_empty_list(self):
         d = self._make_dir(["job.inp", "job.xyz", "README.txt"])
-        self.assertEqual(list_orca_output_files(d), [])
+        self.assertEqual(list_molden_files(d), [])
 
     def test_nonexistent_directory_returns_empty_list(self):
-        result = list_orca_output_files("/nonexistent/path/that/does/not/exist")
+        result = list_molden_files("/nonexistent/path/that/does/not/exist")
         self.assertEqual(result, [])
 
 

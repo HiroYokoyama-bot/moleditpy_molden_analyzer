@@ -1,10 +1,10 @@
 {
-  "source": "orca_result_analyzer/__init__.py",
-  "title": "ORCA Result Analyzer",
-  "package": "orca_result_analyzer",
-  "archive": "orca_result_analyzer_{version}.zip",
+  "source": "molden_analyzer/__init__.py",
+  "title": "Molden Analyzer",
+  "package": "molden_analyzer",
+  "archive": "molden_analyzer_{version}.zip",
   "assets": [
-    "orca_result_analyzer_{version}.zip"
+    "molden_analyzer_{version}.zip"
   ],
   "include": [
     "README.md",

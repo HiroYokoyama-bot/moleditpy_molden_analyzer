@@ -20,7 +20,7 @@ import numpy as np
 
 _SRC = os.path.normpath(
     os.path.join(
-        os.path.dirname(__file__), "..", "orca_result_analyzer", "mo_engine.py"
+        os.path.dirname(__file__), "..", "molden_analyzer", "mo_engine.py"
     )
 )
 
@@ -61,18 +61,18 @@ def _load_mo_engine():
     # mo_engine stamps PLUGIN_VERSION into every cube header via `from . import
     # PLUGIN_VERSION`. Give it a package to resolve that against, so the test
     # covers the real import branch rather than the flat-load fallback.
-    pkg = sys.modules.get("orca_result_analyzer")
+    pkg = sys.modules.get("molden_analyzer")
     if pkg is None:
-        pkg = types.ModuleType("orca_result_analyzer")
-        sys.modules["orca_result_analyzer"] = pkg
-        saved["orca_result_analyzer"] = None
+        pkg = types.ModuleType("molden_analyzer")
+        sys.modules["molden_analyzer"] = pkg
+        saved["molden_analyzer"] = None
     if not hasattr(pkg, "PLUGIN_VERSION"):
         pkg.PLUGIN_VERSION = PLUGIN_VERSION
 
     try:
         spec = importlib.util.spec_from_file_location("mo_engine_standalone", _SRC)
         mod = importlib.util.module_from_spec(spec)
-        mod.__package__ = "orca_result_analyzer"
+        mod.__package__ = "molden_analyzer"
         sys.modules["mo_engine_standalone"] = mod
         spec.loader.exec_module(mod)
         return mod
@@ -135,7 +135,7 @@ class TestCubeWriter(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             lines = self._write(td)
-        self.assertIn("MoleditPy ORCA Result Analyzer", lines[1])
+        self.assertIn("MoleditPy Molden Analyzer", lines[1])
         self.assertIn(f"v{PLUGIN_VERSION}", lines[1])
         # The fallback must not reach a written file.
         self.assertNotIn("unknown", lines[1])

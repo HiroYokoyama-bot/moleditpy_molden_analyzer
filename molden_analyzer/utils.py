@@ -201,22 +201,45 @@ def sync_main_window_file(mw, path: str, context=None) -> None:
             logging.warning("sync_main_window_file: %s", exc)
 
 
+#: Name endings that identify a Molden file. ".molden.input" is orca_2mkl's;
+#: xtb writes a bare "molden.input".
+MOLDEN_SUFFIXES = (".molden", ".molden.input", ".mold", ".molf")
+
+
+def is_molden_path(path: str) -> bool:
+    """Whether *path* has a Molden file name."""
+    name = os.path.basename(path).lower()
+    return name == "molden.input" or name.endswith(MOLDEN_SUFFIXES)
+
+
 def list_molden_files(directory: str) -> list[str]:
-    """Return a sorted list of ``*.out`` filenames found in *directory*.
-
-    Only the bare filenames (not full paths) are returned.  An empty list is
-    returned if *directory* does not exist or cannot be listed.
-
-    Parameters
-    ----------
-    directory:
-        Path to the directory to scan.
-    """
+    """Sorted bare names of the Molden files in *directory*; empty if unreadable."""
     try:
-        return sorted(f for f in os.listdir(directory) if f.lower().endswith(".out"))
+        return sorted(f for f in os.listdir(directory) if is_molden_path(f))
     except OSError as exc:
         logging.debug("list_molden_files: cannot list '%s' — %s", directory, exc)
         return []
+
+
+def describe_contents(data: dict) -> tuple[str, bool]:
+    """One-line summary of what a parsed Molden file holds, and whether it holds anything."""
+    parts = []
+    atoms = data.get("atoms") or []
+    if atoms:
+        parts.append(f"{len(atoms)} atoms")
+    mos = data.get("orbital_energies") or []
+    if mos:
+        kind = "UHF" if data.get("is_unrestricted") else "RHF"
+        parts.append(f"{len(mos)} MOs ({kind})")
+    modes = data.get("frequencies") or []
+    if modes:
+        parts.append(f"{len(modes)} modes")
+    steps = data.get("scan_steps") or []
+    if steps:
+        parts.append(f"{len(steps)} geometries")
+    if not parts:
+        return "Nothing readable in this file", False
+    return ", ".join(parts), bool(mos or modes or steps or atoms)
 
 
 def _host_context(owner):

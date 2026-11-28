@@ -13,7 +13,7 @@ import os
 import unittest
 
 _PKG = os.path.normpath(
-    os.path.join(os.path.dirname(__file__), "..", "orca_result_analyzer")
+    os.path.join(os.path.dirname(__file__), "..", "molden_analyzer")
 )
 
 _LOG_METHODS = {"debug", "info", "warning", "error", "critical", "exception", "log"}

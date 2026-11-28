@@ -1,13 +1,18 @@
 """Plugin entry points and metadata for the Molden Analyzer plugin."""
 
 PLUGIN_NAME = "Molden Analyzer"
-PLUGIN_VERSION = "5.3.2"
+PLUGIN_VERSION = "0.1.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
-PLUGIN_DESCRIPTION = "Comprehensive analyzer for ORCA output files (.out). Includes Vibrational, MO, TDDFT, and NMR analysis."
+PLUGIN_DESCRIPTION = (
+    "Analyzer for Molden files (.molden, .molden.input, .mold) from ORCA, "
+    "Psi4, PySCF, Molpro, xtb and others. Draws molecular orbitals, animates "
+    "vibrational modes and steps through optimization geometries."
+)
+PLUGIN_TAGS = ["Analysis", "DFT", "File"]
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_SUPPORTED_PYTHON_VERSION = ">=3.9, <3.15"
 PLUGIN_DEPENDENCIES = ["rdkit", "PySide6-Essentials", "matplotlib", "Pillow"]
-PLUGIN_OPTIONAL_DEPENDENCIES = ["nmrsim"]
+PLUGIN_LICENSE = "LGPL-3.0-or-later"
 
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 import logging  # noqa: E402
@@ -15,21 +20,8 @@ import logging  # noqa: E402
 _context = None  # Stored from initialize() so run() can use the registry API
 
 
-def _read_orca_file(path, parent_widget):
-    """Read an ORCA output file trying several encodings. Returns content string or None."""
-    from .loading import read_molden_text
-
-    try:
-        return read_molden_text(path)
-    except (OSError, ValueError) as e:
-        QMessageBox.critical(
-            parent_widget, "Error Reading File", f"Could not read file:\n{e}"
-        )
-        return None
-
-
-def _open_orca_file(path, context):
-    """Parse and display an ORCA output file using the context registry for window management."""
+def _open_molden_file(path, context):
+    """Parse and display a Molden file using the context registry for window management."""
     QApplication.processEvents()
     mw = context.get_main_window()
 
@@ -76,7 +68,7 @@ def _open_orca_file(path, context):
     QApplication.processEvents()
 
 
-def _open_orca_analyzer_empty(context):
+def _open_molden_analyzer_empty(context):
     """Open the analyzer dialog with no file pre-loaded."""
     QApplication.processEvents()
     mw = context.get_main_window()
@@ -114,9 +106,8 @@ def _on_document_reset(context):
 
     File->New wipes the plotter (mw.clear_3d_view()) but does not know about
     plugin-owned state: the analyzer window would otherwise keep showing the
-    previous file's data, and any atom-color overrides applied by the Atomic
-    Charges view would survive and could bleed onto a differently-indexed
-    molecule loaded afterwards.
+    previous file's data, and atom-color overrides would survive and could
+    bleed onto a differently-indexed molecule loaded afterwards.
     """
     win = context.get_window("analyzer")
     if win is not None:
@@ -132,42 +123,71 @@ def _on_document_reset(context):
     clear_atom_color_overrides(context.get_main_window())
 
 
-def initialize(context):
-    """Initialize the Molden Analyzer plugin.
+def _can_decline(context):
+    """Whether the host lets an opener decline with False (MoleditPy 5.2.0).
 
-    Registers file openers for .out with HIGH PRIORITY (100).
+    An older host takes False as handled, so there the file is passed on by raising.
     """
+    version = getattr(context, "moleditpy_version", "")
+    try:
+        return tuple(int(part) for part in version.split(".")[:2]) >= (5, 2)
+    except (AttributeError, ValueError):
+        return False
+
+
+def _is_molden_file(path):
+    """Whether the file at *path* has a Molden header; read errors propagate."""
+    from .parser import looks_like_molden
+
+    with open(path, "r", encoding="utf-8", errors="ignore") as f:
+        return looks_like_molden(f.read(4096))
+
+
+#: Extensions the host routes here. The host matches only the last suffix, so
+#: ".molden.input" arrives as ".input", which other programs also use: every
+#: opener checks the content and declines anything else.
+_OPENER_EXTENSIONS = (".molden", ".mold", ".molf", ".input")
+
+
+def initialize(context):
+    """Initialize the Molden Analyzer plugin: file openers, drop handler and menu entry."""
     global _context
     _context = context
 
-    def open_orca_file(path):
-        _open_orca_file(path, context)
+    def open_molden_file(path):
+        if not _is_molden_file(path):
+            if _can_decline(context):
+                return False
+            raise ValueError(f"{path} is not a Molden file")
+        _open_molden_file(path, context)
+        return True
 
     def handle_drop(path):
-        # Check for standard ORCA output
-        if path.lower().endswith(".out"):
+        from .utils import is_molden_path
+
+        lowered = path.lower()
+        if is_molden_path(path) or lowered.endswith(".input"):
             try:
-                with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                    header = f.read(2048)
-                if "* O   R   C   A *" in header or "Program Version" in header:
-                    _open_orca_file(path, context)
+                if _is_molden_file(path):
+                    _open_molden_file(path, context)
                     return True
             except (OSError, ValueError) as e:
                 logging.warning(
-                    "Could not read dropped file %s to check for an ORCA header: %s",
+                    "Could not read dropped file %s to check for a Molden header: %s",
                     path,
                     e,
                 )
         return False
 
-    context.register_file_opener(".out", open_orca_file, priority=100)
+    for ext in _OPENER_EXTENSIONS:
+        context.register_file_opener(ext, open_molden_file, priority=100)
     context.register_drop_handler(handle_drop, priority=100)
     context.register_document_reset_handler(lambda: _on_document_reset(context))
 
     # Extensions menu entry — opens analyzer without requiring a file first
     context.add_menu_action(
         "Extensions/Molden Analyzer",
-        lambda: _open_orca_analyzer_empty(context),
+        lambda: _open_molden_analyzer_empty(context),
     )
 
 
@@ -181,4 +201,4 @@ def run(mw):  # pylint: disable=unused-argument  # host calls run(mw); reopens v
     if context is None:
         return
 
-    _open_orca_analyzer_empty(context)
+    _open_molden_analyzer_empty(context)

@@ -1,6 +1,6 @@
 """
 tests/test_gui_dialog.py
-Coverage for the main OrcaResultAnalyzerDialog under the headless Qt harness:
+Coverage for the main MoldenAnalyzerDialog under the headless Qt harness:
 the status suffix helper, per-analysis button enablement from parsed data, the
 file info labels, path elision, and the directory picker flow.
 
@@ -83,7 +83,7 @@ class _GuiCase(unittest.TestCase):
         self.parser.filename = self.path
         self.parser.data = self._data()
 
-        self.dlg = G.OrcaResultAnalyzerDialog(
+        self.dlg = G.MoldenAnalyzerDialog(
             self.mw, self.parser, self.path, context=self.context
         )
 
@@ -323,7 +323,7 @@ class TestElidedLabel(unittest.TestCase):
 
 class TestOpenDirectory(_GuiCase):
     def test_an_empty_directory_reports_that_nothing_was_found(self):
-        with patch.object(G, "list_orca_output_files", return_value=[]):
+        with patch.object(G, "list_molden_files", return_value=[]):
             with patch.object(G.QMessageBox, "information") as info:
                 with patch.object(self.dlg, "load_file") as load:
                     self.dlg._open_directory_path(self.tmp)
@@ -331,7 +331,7 @@ class TestOpenDirectory(_GuiCase):
         load.assert_not_called()
 
     def test_a_single_output_file_is_opened_without_prompting(self):
-        with patch.object(G, "list_orca_output_files", return_value=["only.out"]):
+        with patch.object(G, "list_molden_files", return_value=["only.out"]):
             with patch.object(self.dlg, "load_file") as load:
                 self.dlg._open_directory_path(self.tmp)
         load.assert_called_once_with(os.path.join(self.tmp, "only.out"))
@@ -341,7 +341,7 @@ class TestOpenDirectory(_GuiCase):
         picker = MagicMock()
         picker.exec.return_value = G.QDialog.DialogCode.Accepted
         picker.selected_path = chosen
-        with patch.object(G, "list_orca_output_files", return_value=["a.out", "b.out"]):
+        with patch.object(G, "list_molden_files", return_value=["a.out", "b.out"]):
             with patch.object(G, "_DirectoryFilePicker", return_value=picker):
                 with patch.object(self.dlg, "load_file") as load:
                     self.dlg._open_directory_path(self.tmp)
@@ -351,7 +351,7 @@ class TestOpenDirectory(_GuiCase):
         picker = MagicMock()
         picker.exec.return_value = "rejected"
         picker.selected_path = None
-        with patch.object(G, "list_orca_output_files", return_value=["a.out", "b.out"]):
+        with patch.object(G, "list_molden_files", return_value=["a.out", "b.out"]):
             with patch.object(G, "_DirectoryFilePicker", return_value=picker):
                 with patch.object(self.dlg, "load_file") as load:
                     self.dlg._open_directory_path(self.tmp)

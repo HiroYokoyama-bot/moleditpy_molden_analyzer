@@ -26,6 +26,8 @@ from .utils import (
     normalize_atom_symbol,
     determine_bonds_without_dummies,
     list_molden_files,
+    is_molden_path,
+    describe_contents,
     clear_atom_color_overrides,
     sync_main_window_file,
     notify,
@@ -116,21 +118,13 @@ except ImportError:
 from .mo_analysis import MODialog  # noqa: E402
 from .freq_analysis import FrequencyDialog  # noqa: E402
 from .traj_analysis import TrajectoryResultDialog  # noqa: E402
-from .force_analysis import ForceViewerDialog, ConvergenceGraphDialog  # noqa: E402
-from .charge_analysis import ChargeDialog  # noqa: E402
-from .dipole_analysis import DipoleDialog  # noqa: E402
-from .nmr_analysis import NMRDialog  # noqa: E402
-from .tddft_analysis import TDDFTDialog  # noqa: E402
-from .thermal_analysis import ThermalTableDialog  # noqa: E402
-from .scf_analysis import SCFTraceDialog  # noqa: E402
-from .nics_bridge import nics_analyzer_available, open_nics_analyzer  # noqa: E402
 
 from . import PLUGIN_VERSION  # noqa: E402
 import logging  # noqa: E402
 
 
 class _DirectoryFilePicker(QDialog):
-    """Simple dialog that lists *.out files in a directory for selection."""
+    """Simple dialog that lists the Molden files in a directory for selection."""
 
     def __init__(self, parent, directory: str, filenames: list[str]):
         super().__init__(parent)
@@ -138,7 +132,7 @@ class _DirectoryFilePicker(QDialog):
         self.selected_path: str | None = None
 
         self.setWindowTitle(
-            f"Select ORCA Output — {os.path.basename(directory)} ({len(filenames)} files)"
+            f"Select Molden File — {os.path.basename(directory)} ({len(filenames)} files)"
         )
         self.resize(500, 380)
 
@@ -204,7 +198,7 @@ def build_status_suffix(data: dict) -> tuple[str, int]:
 
 
 class MoldenAnalyzerDialog(QDialog):
-    """Main plugin window: loads ORCA output, drives the 3D view and analysis dialogs."""
+    """Main plugin window: loads a Molden file, drives the 3D view and analysis dialogs."""
 
     # pylint: disable=attribute-defined-outside-init,access-member-before-definition
     # Qt pattern: widget attributes are set in init_ui(), called from __init__.
@@ -256,16 +250,16 @@ class MoldenAnalyzerDialog(QDialog):
         return QIcon()
 
     # ------------------------------------------------------------------
-    # Drag-and-drop: folder → Select from Directory, .out → load direct
+    # Drag-and-drop: folder → Select from Directory, Molden file → load direct
     # ------------------------------------------------------------------
 
     def dragEnterEvent(self, event):
-        """Accept a dragged folder or .out file, reject anything else."""
+        """Accept a dragged folder or Molden file, reject anything else."""
         mime = event.mimeData()
         if mime.hasUrls():
             for url in mime.urls():
                 local = url.toLocalFile()
-                if os.path.isdir(local) or local.lower().endswith(".out"):
+                if os.path.isdir(local) or is_molden_path(local):
                     accept_drop_as_copy(event)
                     return
         event.ignore()
@@ -274,12 +268,12 @@ class MoldenAnalyzerDialog(QDialog):
         self.dragEnterEvent(event)
 
     def dropEvent(self, event):
-        """Open a dropped folder via the file picker, or load a dropped .out directly."""
+        """Open a dropped folder via the file picker, or load a dropped Molden file directly."""
         for url in event.mimeData().urls():
             local = url.toLocalFile()
             if os.path.isdir(local):
                 open_it = self._open_directory_path
-            elif local.lower().endswith(".out") and os.path.isfile(local):
+            elif is_molden_path(local) and os.path.isfile(local):
                 open_it = self.load_file
             else:
                 continue
@@ -297,7 +291,7 @@ class MoldenAnalyzerDialog(QDialog):
             QMessageBox.information(
                 self,
                 "No Files Found",
-                f"No ORCA output files (*.out) found in:\n{directory}",
+                f"No Molden files (*.molden, *.molden.input, *.mold) found in:\n{directory}",
             )
             return
         if len(found) == 1:
@@ -339,7 +333,7 @@ class MoldenAnalyzerDialog(QDialog):
         reload_action.triggered.connect(self.reload_file)
         file_menu.addAction(reload_action)
 
-        view_output_action = QAction("Open &Output File", self)
+        view_output_action = QAction("Open in Text &Viewer", self)
         view_output_action.setShortcut("Ctrl+Shift+O")
         view_output_action.setIcon(self.get_icon("menu_output.svg"))
         view_output_action.triggered.connect(self.open_output_file)
@@ -356,20 +350,9 @@ class MoldenAnalyzerDialog(QDialog):
         # Analysis Menu (text-only; mirrors the quick-access buttons below)
         analysis_menu = menu_bar.addMenu("&Analysis")
         analysis_items = [
-            ("SCF Trace", self.show_scf_trace),
             ("MO Analysis", self.show_mo_analyzer),
-            ("Optimization / Scan", self.show_trajectory),
-            ("Forces", self.show_forces),
-            ("Atomic Charges", self.show_charges),
-            ("Dipole Moment", self.show_dipole),
             ("Frequencies", self.show_freq),
-            ("Thermochemistry", self.show_thermal),
-            ("TD-DFT", self.show_tddft),
-            ("NMR", self.show_nmr),
-            (None, None),  # separator
-            ("Properties", self.show_properties),
-            ("Bond Analysis", self.show_bond_analysis),
-            ("Energy Components", self.show_energy_components),
+            ("Geometry Steps", self.show_trajectory),
         ]
         for label, slot in analysis_items:
             if label is None:
@@ -379,13 +362,6 @@ class MoldenAnalyzerDialog(QDialog):
             act.triggered.connect(slot)
             analysis_menu.addAction(act)
 
-        # NICS lives in a separate plugin; the entry hides while it is absent.
-        analysis_menu.addSeparator()
-        self.nics_action = QAction("NICS Analysis...", self)
-        self.nics_action.triggered.connect(self.show_nics_analysis)
-        analysis_menu.addAction(self.nics_action)
-        analysis_menu.aboutToShow.connect(self._refresh_nics_action)
-        self._refresh_nics_action()
         help_menu = menu_bar.addMenu("&Help")
         about_action = QAction("&About Molden Analyzer", self)
         about_action.triggered.connect(self.show_about)
@@ -430,28 +406,9 @@ class MoldenAnalyzerDialog(QDialog):
         )
         file_info_layout.addWidget(self.lbl_file_dir)
 
-        # ORCA Run Status Label
-        status_str = (
-            self.parser.data.get("termination_status", "Running")
-            if self.parser
-            else "Unknown"
-        )
-        self.lbl_status = QLabel(f"Status: {status_str}")
-        self.lbl_status.setStyleSheet(
-            "font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
-        )
-        if "Terminated normally" in status_str:
-            self.lbl_status.setStyleSheet(
-                "color: #28a745; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
-            )
-        elif "Running" in status_str:
-            self.lbl_status.setStyleSheet(
-                "color: #fd7e14; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
-            )
-        else:
-            self.lbl_status.setStyleSheet(
-                "color: #dc3545; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
-            )
+        # File contents summary
+        self.lbl_status = QLabel("")
+        self.lbl_status.setWordWrap(True)
         file_info_layout.addWidget(self.lbl_status)
 
         # Updated Time Label
@@ -461,11 +418,8 @@ class MoldenAnalyzerDialog(QDialog):
         )
         file_info_layout.addWidget(self.lbl_updated)
 
-        # ORCA Version Label
-        version_str = (
-            self.parser.data.get("version", "Unknown") if self.parser else "Unknown"
-        )
-        self.lbl_version = QLabel(f"ORCA Version: {version_str}")
+        # Program that wrote the file
+        self.lbl_version = QLabel("Written by: unknown")
         self.lbl_version.setStyleSheet(
             "color: #555; font-size: 9pt; background: transparent; border: none; padding: 0;"
         )
@@ -502,7 +456,7 @@ class MoldenAnalyzerDialog(QDialog):
         """)
         btn_open_large.clicked.connect(self.open_file)
         btn_open_large.setToolTip(
-            "Select ORCA Output File\nShift+Click: Select from Directory"
+            "Select Molden File\nShift+Click: Select from Directory"
         )
         btns_top_layout.addWidget(btn_open_large)
 
@@ -528,11 +482,11 @@ class MoldenAnalyzerDialog(QDialog):
             }
         """)
         btn_reload.clicked.connect(self.reload_file)
-        btn_reload.setToolTip("Reload the currently opened ORCA output file")
+        btn_reload.setToolTip("Reload the currently opened Molden file")
         btns_top_layout.addWidget(btn_reload)
 
         # Open Output Button
-        self.btn_view_output = QPushButton("Open Output")
+        self.btn_view_output = QPushButton("Open File")
         self.btn_view_output.setIcon(self.get_icon("menu_output.svg"))
         self.btn_view_output.setStyleSheet("""
             QPushButton {
@@ -554,7 +508,7 @@ class MoldenAnalyzerDialog(QDialog):
         """)
         self.btn_view_output.clicked.connect(self.open_output_file)
         self.btn_view_output.setToolTip(
-            "Open the raw ORCA output file in the text viewer"
+            "Open the raw Molden file in the system's default viewer"
         )
         btns_top_layout.addWidget(self.btn_view_output)
 
@@ -595,81 +549,26 @@ class MoldenAnalyzerDialog(QDialog):
 
         icon_size = QSize(32, 32)
 
-        # Row 0: Electronic Structure
-        self.btn_scf = QPushButton("SCF Trace")
-        self.btn_scf.setIcon(self.get_icon("icon_scf.svg"))
-        self.btn_scf.setIconSize(icon_size)
-        self.btn_scf.setStyleSheet(button_style)
-        self.btn_scf.clicked.connect(self.show_scf_trace)
-        grid.addWidget(self.btn_scf, 0, 0)
-
         self.btn_mo = QPushButton("MO Analysis")
         self.btn_mo.setIcon(self.get_icon("icon_mo.svg"))
         self.btn_mo.setIconSize(icon_size)
         self.btn_mo.setStyleSheet(button_style)
         self.btn_mo.clicked.connect(self.show_mo_analyzer)
-        grid.addWidget(self.btn_mo, 0, 1)
+        grid.addWidget(self.btn_mo, 0, 0)
 
-        # Row 1: Geometry Trajectory
-        self.btn_traj = QPushButton("Optimization / Scan")
-        self.btn_traj.setIcon(self.get_icon("icon_traj.svg"))
-        self.btn_traj.setIconSize(icon_size)
-        self.btn_traj.setStyleSheet(button_style)
-        self.btn_traj.clicked.connect(self.show_trajectory)
-        grid.addWidget(self.btn_traj, 1, 0)
-
-        self.btn_forces = QPushButton("Forces")
-        self.btn_forces.setIcon(self.get_icon("icon_forces.svg"))
-        self.btn_forces.setIconSize(icon_size)
-        self.btn_forces.setStyleSheet(button_style)
-        # Shift+click → open convergence graph directly; plain click → force viewer
-        self.btn_forces.clicked.connect(self.show_forces)
-        grid.addWidget(self.btn_forces, 1, 1)
-
-        # Row 2: Atomic Properties
-        self.btn_charge = QPushButton("Atomic Charges")
-        self.btn_charge.setIcon(self.get_icon("icon_charge.svg"))
-        self.btn_charge.setIconSize(icon_size)
-        self.btn_charge.setStyleSheet(button_style)
-        self.btn_charge.clicked.connect(self.show_charges)
-        grid.addWidget(self.btn_charge, 2, 0)
-
-        self.btn_dipole = QPushButton("Dipole Moment")
-        self.btn_dipole.setIcon(self.get_icon("icon_dipole.svg"))
-        self.btn_dipole.setIconSize(icon_size)
-        self.btn_dipole.setStyleSheet(button_style)
-        self.btn_dipole.clicked.connect(self.show_dipole)
-        grid.addWidget(self.btn_dipole, 2, 1)
-
-        # Row 3: Vibrations & Thermodynamics
         self.btn_freq = QPushButton("Frequencies")
         self.btn_freq.setIcon(self.get_icon("icon_freq.svg"))
         self.btn_freq.setIconSize(icon_size)
         self.btn_freq.setStyleSheet(button_style)
         self.btn_freq.clicked.connect(self.show_freq)
-        grid.addWidget(self.btn_freq, 3, 0)
+        grid.addWidget(self.btn_freq, 0, 1)
 
-        self.btn_therm = QPushButton("Thermochemistry")
-        self.btn_therm.setIcon(self.get_icon("icon_therm.svg"))
-        self.btn_therm.setIconSize(icon_size)
-        self.btn_therm.setStyleSheet(button_style)
-        self.btn_therm.clicked.connect(self.show_thermal)
-        grid.addWidget(self.btn_therm, 3, 1)
-
-        # Row 4: Advanced Spectroscopy
-        self.btn_tddft = QPushButton("TDDFT")
-        self.btn_tddft.setIcon(self.get_icon("icon_tddft.svg"))
-        self.btn_tddft.setIconSize(icon_size)
-        self.btn_tddft.setStyleSheet(button_style)
-        self.btn_tddft.clicked.connect(self.show_tddft)
-        grid.addWidget(self.btn_tddft, 4, 0)
-
-        self.btn_nmr = QPushButton("NMR")
-        self.btn_nmr.setIcon(self.get_icon("icon_nmr.svg"))
-        self.btn_nmr.setIconSize(icon_size)
-        self.btn_nmr.setStyleSheet(button_style)
-        self.btn_nmr.clicked.connect(self.show_nmr)
-        grid.addWidget(self.btn_nmr, 4, 1)
+        self.btn_traj = QPushButton("Geometry Steps")
+        self.btn_traj.setIcon(self.get_icon("icon_traj.svg"))
+        self.btn_traj.setIconSize(icon_size)
+        self.btn_traj.setStyleSheet(button_style)
+        self.btn_traj.clicked.connect(self.show_trajectory)
+        grid.addWidget(self.btn_traj, 1, 0)
 
         layout.addStretch()
 
@@ -813,22 +712,7 @@ class MoldenAnalyzerDialog(QDialog):
 
     def close_all_sub_dialogs(self):
         """Close all tracked analysis dialogs to prevent orphaned windows."""
-        dialog_attrs = [
-            "mo_dlg",
-            "freq_dlg",
-            "traj_dlg",
-            "forces_dlg",
-            "conv_graph_dlg",
-            "thermal_dlg",
-            "tddft_dlg",
-            "dipole_dlg",
-            "charges_dlg",
-            "nmr_dlg",
-            "scf_dlg",
-            "props_dlg",
-            "bond_dlg",
-            "energy_dlg",
-        ]
+        dialog_attrs = ["mo_dlg", "freq_dlg", "traj_dlg"]
         for attr in dialog_attrs:
             if getattr(self, attr, None) is not None:
                 dlg = getattr(self, attr)
@@ -874,14 +758,14 @@ class MoldenAnalyzerDialog(QDialog):
             self,
             "About Molden Analyzer",
             f"<b>Molden Analyzer v{PLUGIN_VERSION}</b><br><br>"
-            "Comprehensive analyzer for ORCA quantum chemistry output files.<br><br>"
+            "Molecular orbitals, vibrations and geometry steps from Molden files.<br><br>"
             "<b>Author:</b> Hiromichi Yokoyama<br>"
             "<b>License:</b> LGPL-3.0-or-later License<br>"
-            '<b>GitHub:</b> <a href="https://github.com/HiroYokoyama/moleditpy_molden_analyzer_plugin">https://github.com/HiroYokoyama/moleditpy_molden_analyzer_plugin</a>',
+            '<b>GitHub:</b> <a href="https://github.com/HiroYokoyama/moleditpy_molden_analyzer">https://github.com/HiroYokoyama/moleditpy_molden_analyzer</a>',
         )
 
     def open_file(self):
-        """Prompt for an .out file to load, or the directory picker on Shift+click."""
+        """Prompt for a Molden file to load, or the directory picker on Shift+click."""
         # Shift+click → open directory picker instead
         if QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier:
             self.open_directory()
@@ -890,7 +774,10 @@ class MoldenAnalyzerDialog(QDialog):
         start_dir = os.path.dirname(self.file_path) if self.file_path else ""
 
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open ORCA Output", start_dir, "ORCA Output (*.out)"
+            self,
+            "Open Molden File",
+            start_dir,
+            "Molden Files (*.molden *.molden.input *.mold *.input);;All Files (*)",
         )
         if not path:
             return
@@ -913,55 +800,6 @@ class MoldenAnalyzerDialog(QDialog):
             if new_parser is None:  # cancelled by the user
                 notify(self, "Loading cancelled", 3000)
                 return
-
-            # --- Auto-load NEB Trajectory if present ---
-            # Try to get explicit filename from parser first
-            parsed_trj = new_parser.data.get("neb_trj_file", None)
-            base_dir = os.path.dirname(path)
-
-            potential_paths = []
-            if parsed_trj:
-                potential_paths.append(os.path.join(base_dir, parsed_trj))
-
-            # Fallback: Standard naming
-            base, _ext = os.path.splitext(path)
-            if new_parser.data.get("is_neb"):
-                potential_paths.append(base + "_MEP_trj.xyz")
-
-            trj_path = None
-            for p in potential_paths:
-                if os.path.exists(p):
-                    trj_path = p
-                    break
-
-            if trj_path:
-                try:
-                    with open(
-                        trj_path, "r", encoding="utf-8", errors="replace"
-                    ) as ftrj:
-                        trj_content = ftrj.read()
-                    trj_steps = new_parser.parse_xyz_content(trj_content)
-                    if trj_steps:
-                        # Prioritize detailed TRJ structure over summary
-                        new_parser.data["scan_steps"] = trj_steps
-
-                        # Update main structure with the last frame of the trajectory
-                        if trj_steps[-1].get("atoms", None) and trj_steps[-1].get(
-                            "coords", None
-                        ):
-                            new_parser.data["atoms"] = trj_steps[-1]["atoms"]
-                            new_parser.data["coords"] = trj_steps[-1]["coords"]
-
-                        notify(
-                            self,
-                            f"Loaded NEB Trajectory from {os.path.basename(trj_path)}",
-                            5000,
-                        )
-                # Qt slot: a slot must never crash the app (CONTRIBUTING.md 4B)
-                except Exception as e:  # pylint: disable=broad-exception-caught
-                    logging.warning(
-                        "Could not load the NEB trajectory from %s: %s", trj_path, e
-                    )
 
             self.parser = new_parser
             self.file_path = path
@@ -1008,45 +846,28 @@ class MoldenAnalyzerDialog(QDialog):
         if getattr(self, "lbl_updated", None) is not None:
             self.lbl_updated.setText(f"Updated: {mtime_str}")
 
-        # ORCA Version
-        v = self.parser.data.get("version", "Unknown") if self.parser else "Unknown"
+        program = self.parser.data.get("program") if self.parser else None
         if getattr(self, "lbl_version", None) is not None:
-            self.lbl_version.setText(f"ORCA Version: {v}")
+            self.lbl_version.setText(f"Written by: {program or 'unknown'}")
 
-        # ORCA Run Status
-        if not self.file_path:
-            status = "No file loaded"
-        else:
-            status = (
-                self.parser.data.get("termination_status", "Running")
-                if self.parser
-                else "Unknown"
-            )
         if getattr(self, "lbl_status", None) is not None:
-            suffix, imag_count = (
-                build_status_suffix(self.parser.data) if self.parser else ("", 0)
-            )
-            self.lbl_status.setText(f"Status: {status}{suffix}")
-            if "Terminated normally" in status and imag_count > 0:
-                self.lbl_status.setStyleSheet(
-                    "color: #fd7e14; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
-                )
-            elif "Terminated normally" in status:
-                self.lbl_status.setStyleSheet(
-                    "color: #28a745; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
-                )
-            elif "Running" in status:
-                self.lbl_status.setStyleSheet(
-                    "color: #fd7e14; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
-                )
-            elif "No file loaded" in status:
-                self.lbl_status.setStyleSheet(
-                    "color: #6c757d; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
-                )
+            if not self.file_path:
+                text, colour = "No file loaded", "#6c757d"
             else:
-                self.lbl_status.setStyleSheet(
-                    "color: #dc3545; font-size: 9pt; font-weight: bold; background: transparent; border: none; padding: 0;"
-                )
+                text, found = describe_contents(self.parser.data)
+                suffix, imag_count = build_status_suffix(self.parser.data)
+                text += suffix
+                if not found:
+                    colour = "#dc3545"
+                elif imag_count:
+                    colour = "#fd7e14"
+                else:
+                    colour = "#28a745"
+            self.lbl_status.setText(text)
+            self.lbl_status.setStyleSheet(
+                f"color: {colour}; font-size: 9pt; font-weight: bold; "
+                "background: transparent; border: none; padding: 0;"
+            )
 
     def reload_file(self):
         """Re-parse and refresh the view from the currently loaded file's path."""
@@ -1058,7 +879,7 @@ class MoldenAnalyzerDialog(QDialog):
             )
 
     def open_output_file(self):
-        """Open the loaded .out file in the OS's default text viewer."""
+        """Open the loaded Molden file in the OS's default viewer."""
         if self.file_path and os.path.exists(self.file_path):
             QDesktopServices.openUrl(QUrl.fromLocalFile(self.file_path))
         else:
@@ -1067,7 +888,7 @@ class MoldenAnalyzerDialog(QDialog):
             )
 
     def open_directory(self):
-        """Scan a directory for ORCA .out files and let the user pick one."""
+        """Scan a directory for Molden files and let the user pick one."""
         start_dir = os.path.dirname(self.file_path) if self.file_path else ""
         chosen_dir = QFileDialog.getExistingDirectory(
             self, "Select from Directory", start_dir
@@ -1103,64 +924,8 @@ class MoldenAnalyzerDialog(QDialog):
         scan_steps = data.get("scan_steps", [])
         has_scan = bool(scan_steps and len(scan_steps) > 0)
         self.btn_traj.setEnabled(has_scan)
-        self.btn_traj.setToolTip("" if has_scan else "No trajectory/scan steps found")
+        self.btn_traj.setToolTip("" if has_scan else "No [GEOMETRIES] section found")
 
-        # Enable Forces button if gradients exist or scan exists (BUT NOT FOR NEB SUMMARY)
-        grads = data.get("gradients", [])
-        scan_steps = data.get("scan_steps", [])
-
-        # Check if scan steps are purely NEB images (summary only, no force data)
-        # Note: If we auto-loaded XYZ, we now HAVE structure steps (type='neb_step' from xyz parser or similar)
-        # xyz parser sets type='neb_step', summary parser sets type='neb_image'
-        # If it's 'neb_step', it might have structure but NO FORCES.
-        # Actually standard XYZ doesn't have forces.
-        # So we should likely still keep Forces disabled if 'neb_step' unless we parsed gradients separately.
-
-        is_neb_summary = False
-        if scan_steps and isinstance(scan_steps, list):
-            first_type = scan_steps[0].get("type", None)
-            if first_type in [
-                "neb_image",
-                "neb_step",
-            ]:  # Both summary and XYZ steps usually lack Forces in standard ORCA XYZ
-                is_neb_summary = True
-
-        has_forces = bool(grads)
-        if scan_steps and not is_neb_summary:
-            has_forces = True
-
-        self.btn_forces.setEnabled(has_forces)
-        tooltip = ""
-        if not has_forces:
-            tooltip = "No gradients or optimization trajectory found"
-        elif grads:
-            tooltip = (
-                "View Forces (Gradients)\nShift+Click: Open convergence graph directly"
-            )
-        elif scan_steps:
-            tooltip = (
-                "View trajectory steps\nShift+Click: Open convergence graph directly"
-            )
-        self.btn_forces.setToolTip(tooltip)
-
-        self.btn_therm.setEnabled(bool(data.get("thermal")))
-
-        has_tddft = bool(data.get("tddft"))
-        self.btn_tddft.setEnabled(has_tddft)
-
-        has_dipole = bool(data.get("dipoles"))
-        self.btn_dipole.setEnabled(has_dipole)
-
-        has_charges = bool(data.get("charges"))
-        self.btn_charge.setEnabled(has_charges)
-
-        has_nmr = bool(data.get("nmr_shielding"))
-        self.btn_nmr.setEnabled(has_nmr)
-
-        # SCF Trace
-        has_scf = bool(data.get("scf_traces"))
-        self.btn_scf.setEnabled(has_scf)
-        self.btn_scf.setToolTip("" if has_scf else "No SCF iteration data found")
 
     def load_structure_3d(self, fit_camera=False):
         """Build an RDKit mol from the parsed geometry and draw it in the host's 3D view."""
@@ -1219,7 +984,7 @@ class MoldenAnalyzerDialog(QDialog):
 
             # Sync with main window features
             if hasattr(self.mw, "ui_manager"):
-                # Treat ORCA molecules as XYZ-derived (fixed geometry)
+                # Treat Molden molecules as XYZ-derived (fixed geometry)
                 self.mw.is_xyz_derived = True
 
                 # Enter 3D mode which enables export/analysis buttons and hides 2D panel
@@ -1300,253 +1065,23 @@ class MoldenAnalyzerDialog(QDialog):
         self.freq_dlg.show()
 
     def show_trajectory(self):
-        """Open the Trajectory/NEB dialog on the parsed optimization or scan steps."""
+        """Open the trajectory dialog on the [GEOMETRIES] steps."""
         data = self.parser.data.get("scan_steps", [])
         if not data:
-            QMessageBox.warning(
-                self, "No Info", "No trajectory steps (Optimization / Scan) found."
-            )
+            QMessageBox.warning(self, "No Info", "No [GEOMETRIES] steps found.")
             return
         if getattr(self, "traj_dlg", None) is not None and self.traj_dlg is not None:
             self.traj_dlg.close()
         charge = self.parser.data.get("charge", 0)
         base_dir = os.path.dirname(self.file_path) if self.file_path else None
-        parsed_trj = self.parser.data.get("neb_trj_file", None)
         self.traj_dlg = TrajectoryResultDialog(
             self.mw,
             data,
             charge=charge,
-            title="Trajectory / NEB Analysis",
+            title="Geometry Steps",
             base_dir=base_dir,
             output_path=self.file_path,
-            predicted_trj=parsed_trj,
+            predicted_trj=None,
             context=self.context,
         )
         self.traj_dlg.show()
-
-    def show_convergence_graph_direct(self):
-        """Open the convergence graph directly (Shift+click shortcut), without the force viewer."""
-        scan_steps = self.parser.data.get("scan_steps", [])
-        if not scan_steps:
-            QMessageBox.warning(
-                self, "No Convergence Data", "No optimization trajectory steps found."
-            )
-            return
-        # Find the current step index based on which step has data
-        has_conv = [bool(s.get("convergence")) for s in scan_steps]
-        current_idx = next(
-            (len(scan_steps) - 1 - i for i, v in enumerate(reversed(has_conv)) if v),
-            0,
-        )
-        if getattr(self, "conv_graph_dlg", None) is not None:
-            try:
-                self.conv_graph_dlg.close()
-            except (RuntimeError, AttributeError):
-                logging.debug(
-                    "Closing previous convergence graph failed", exc_info=True
-                )
-        self.conv_graph_dlg = ConvergenceGraphDialog(self, scan_steps, current_idx)
-        self.conv_graph_dlg.show()
-
-    def show_forces(self):
-        """Open the Force Viewer, or the convergence graph directly on Shift+click."""
-        # Shift+click → open convergence graph directly instead
-        if QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier:
-            self.show_convergence_graph_direct()
-            return
-
-        grads = self.parser.data.get("gradients", [])
-        has_scan = bool(self.parser.data.get("scan_steps"))
-
-        if not grads and not has_scan:
-            QMessageBox.warning(
-                self, "No Info", "No cartesian gradients or optimization steps found."
-            )
-            return
-
-        if (
-            getattr(self, "forces_dlg", None) is not None
-            and self.forces_dlg is not None
-        ):
-            self.forces_dlg.close()
-        # Open Force Viewer with trajectory support
-        self.forces_dlg = ForceViewerDialog(self, grads, parser=self.parser)
-        self.forces_dlg.show()
-
-    def show_thermal(self):
-        """Open the Thermochemistry dialog on the parsed thermal data."""
-        self.load_structure_3d()
-        data = self.parser.data.get("thermal", {})
-        if not data:
-            QMessageBox.warning(self, "No Info", "No thermochemistry section found.")
-            return
-        if (
-            getattr(self, "thermal_dlg", None) is not None
-            and self.thermal_dlg is not None
-        ):
-            self.thermal_dlg.close()
-        self.thermal_dlg = ThermalTableDialog(self, data)
-        self.thermal_dlg.show()
-
-    def show_tddft(self):
-        """Open the TD-DFT dialog on the parsed excitation energies."""
-        self.load_structure_3d()
-        excitations = self.parser.data.get("tddft", [])
-        if not excitations:
-            QMessageBox.warning(
-                self, "No Analysis", "No TDDFT/TDA excitation energies found."
-            )
-            return
-
-        if getattr(self, "tddft_dlg", None) is not None and self.tddft_dlg is not None:
-            self.tddft_dlg.close()
-
-        self.tddft_dlg = TDDFTDialog(self, excitations)
-        self.tddft_dlg.show()
-
-    def show_dipole(self):
-        """Open the Dipole Moment dialog on the parsed dipole data."""
-        self.load_structure_3d()
-        d = self.parser.data.get("dipoles", None)
-        if not d:
-            QMessageBox.warning(self, "No Info", "No dipole moment found.")
-            return
-        if (
-            getattr(self, "dipole_dlg", None) is not None
-            and self.dipole_dlg is not None
-        ):
-            self.dipole_dlg.close()
-        self.dipole_dlg = DipoleDialog(self, d)
-        self.dipole_dlg.show()
-
-    def show_charges(self):
-        """Open the Atomic Charges dialog on the parsed charge schemes."""
-        self.load_structure_3d()
-        charges = self.parser.data.get("charges", {})
-        if not charges:
-            QMessageBox.warning(self, "No Info", "No atomic charges found.")
-            return
-        if (
-            getattr(self, "charges_dlg", None) is not None
-            and self.charges_dlg is not None
-        ):
-            self.charges_dlg.close()
-        self.charges_dlg = ChargeDialog(self, charges)
-        self.charges_dlg.show()
-
-    def show_nmr(self):
-        """Open the NMR dialog on the parsed shielding and coupling data."""
-        self.load_structure_3d()
-        data = self.parser.data.get("nmr_shielding", [])
-        couplings = self.parser.data.get("nmr_couplings", [])
-        if not data:
-            QMessageBox.warning(
-                self, "No Info", "No NMR chemical shielding data found."
-            )
-            return
-        if getattr(self, "nmr_dlg", None) is not None and self.nmr_dlg is not None:
-            if self.nmr_dlg.close() is False:
-                return
-        self.nmr_dlg = NMRDialog(
-            self, data, couplings=couplings, file_path=self.file_path
-        )
-        self.nmr_dlg.show()
-
-    def _nics_host(self):
-        """Main window to search for the NICS Analyzer plugin."""
-        if self.context is not None:
-            try:
-                return self.context.get_main_window()
-            except (AttributeError, RuntimeError):
-                logging.debug("get_main_window failed", exc_info=True)
-        return self.mw
-
-    def _refresh_nics_action(self):
-        """Show the NICS entry only while that plugin is installed."""
-        action = getattr(self, "nics_action", None)
-        if action is None:
-            return
-        action.setVisible(nics_analyzer_available(self._nics_host()))
-
-    def show_nics_analysis(self):
-        """Hand the current file to the NICS Analyzer plugin, if installed."""
-        ok, message = open_nics_analyzer(
-            self._nics_host(),
-            self.file_path,
-            exclude_action=getattr(self, "nics_action", None),
-        )
-        if not ok:
-            QMessageBox.information(self, "NICS Analysis", message)
-        self._refresh_nics_action()
-
-    def show_scf_trace(self):
-        """Open the SCF Trace dialog on the parsed convergence iterations."""
-        self.load_structure_3d()
-        data = self.parser.data.get("scf_traces", [])
-        if not data:
-            QMessageBox.warning(self, "No Info", "No SCF energy trace data found.")
-            return
-        if getattr(self, "scf_dlg", None) is not None and self.scf_dlg is not None:
-            self.scf_dlg.close()
-        self.scf_dlg = SCFTraceDialog(
-            self,
-            data,
-            dispersion=self.parser.data.get("dispersion"),
-            spin_s2=self.parser.data.get("spin_s2"),
-        )
-        self.scf_dlg.show()
-
-    def show_properties(self):
-        """Open the general Properties dialog on the full parsed data dict."""
-        from .property_analysis import PropertiesDialog
-
-        if getattr(self, "props_dlg", None) is not None:
-            try:
-                self.props_dlg.close()
-            except (RuntimeError, AttributeError) as e:
-                logging.warning("Could not close the existing properties dialog: %s", e)
-        self.props_dlg = PropertiesDialog(self, self.parser.data)
-        self.props_dlg.show()
-
-    def show_bond_analysis(self):
-        """Open the Bond Analysis dialog on Mayer bond orders and NBO results."""
-        from .bond_analysis import BondAnalysisDialog
-
-        data = self.parser.data
-        if not (
-            data.get("mayer_bond_orders")
-            or data.get("nbo_orbitals")
-            or data.get("nbo_perturbation")
-        ):
-            QMessageBox.warning(self, "No Info", "No bond-analysis data found.")
-            return
-        if getattr(self, "bond_dlg", None) is not None:
-            try:
-                self.bond_dlg.close()
-            except (RuntimeError, AttributeError) as e:
-                logging.warning(
-                    "Could not close the existing bond-analysis dialog: %s", e
-                )
-        self.bond_dlg = BondAnalysisDialog(self, data)
-        self.bond_dlg.show()
-
-    def show_energy_components(self):
-        """Open the Energy Components dialog on the parsed post-HF energy terms."""
-        from .energy_analysis import EnergyComponentsDialog
-
-        if not self.parser.data.get("energy_components"):
-            QMessageBox.information(
-                self,
-                "Energy Components",
-                "No post-HF energy components found (HF/DFT result).",
-            )
-            return
-        if getattr(self, "energy_dlg", None) is not None:
-            try:
-                self.energy_dlg.close()
-            except (RuntimeError, AttributeError) as e:
-                logging.warning(
-                    "Could not close the existing energy-components dialog: %s", e
-                )
-        self.energy_dlg = EnergyComponentsDialog(self, self.parser.data)
-        self.energy_dlg.show()

@@ -15,7 +15,7 @@ from enum import Enum
 from pathlib import Path
 from unittest import mock
 
-PACKAGE = "orca_result_analyzer"
+PACKAGE = "molden_analyzer"
 _SOURCE = Path(__file__).resolve().parent.parent / PACKAGE / "wheel_guard.py"
 
 

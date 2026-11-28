@@ -459,7 +459,7 @@ class EnergyDiagramDialog(QDialog):
                         hovering_over_orbital = True
                         hit_found = True
 
-                        # 0-based, matching ORCA's MO numbering.
+                        # 0-based, matching the parser's MO numbering.
                         tip_text = f"Index: {index}"
                         if label:
                             # A real newline: "\\n" showed a literal backslash-n.

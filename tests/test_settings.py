@@ -1,6 +1,6 @@
 """
 tests/test_settings.py
-Covers orca_result_analyzer/settings.py: the shared read-merge-atomic-write
+Covers molden_analyzer/settings.py: the shared read-merge-atomic-write
 that keeps one dialog's save from discarding every other dialog's section.
 """
 

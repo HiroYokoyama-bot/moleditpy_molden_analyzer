@@ -3,7 +3,7 @@ tests/test_load_summary.py
 
 Tests for build_status_suffix() (imaginary-mode suffix appended to the
 persistent status label) and its wiring into
-OrcaResultAnalyzerDialog.update_file_info_labels().
+MoldenAnalyzerDialog.update_file_info_labels().
 """
 
 import sys
@@ -139,11 +139,11 @@ if "matplotlib.backends.backend_qtagg" not in sys.modules:
 if "pyvista" not in sys.modules:
     sys.modules["pyvista"] = MagicMock()
 
-from orca_result_analyzer.gui import (  # noqa: E402
-    OrcaResultAnalyzerDialog,
+from molden_analyzer.gui import (  # noqa: E402
+    MoldenAnalyzerDialog,
     build_status_suffix,
 )
-from orca_result_analyzer.parser import OrcaParser  # noqa: E402
+from molden_analyzer.parser import MoldenParser  # noqa: E402
 
 
 class TestBuildStatusSuffix(unittest.TestCase):
@@ -201,13 +201,13 @@ class TestBuildStatusSuffix(unittest.TestCase):
 
 
 class TestStatusLabelSuffix(unittest.TestCase):
-    """Drives OrcaResultAnalyzerDialog.update_file_info_labels() directly to
+    """Drives MoldenAnalyzerDialog.update_file_info_labels() directly to
     check the lbl_status text/stylesheet reflect imaginary-mode counts."""
 
     def _make_dialog_with_data(self, data):
-        parser = OrcaParser()
+        parser = MoldenParser()
         parser.data = data
-        dlg = OrcaResultAnalyzerDialog(None, parser, "job.out", MagicMock())
+        dlg = MoldenAnalyzerDialog(None, parser, "job.out", MagicMock())
         dlg.lbl_status = MagicMock()
         return dlg
 

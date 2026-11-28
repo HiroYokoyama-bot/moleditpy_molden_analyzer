@@ -13,7 +13,7 @@ if "PySide6" not in sys.modules:
     sys.modules["PySide6.QtCore"] = pyside6.QtCore
     sys.modules["PySide6.QtGui"] = pyside6.QtGui
 
-from orca_result_analyzer.energy_diag import calculate_arrow_shifts
+from molden_analyzer.energy_diag import calculate_arrow_shifts
 
 
 def test_calculate_arrow_shifts_no_overlap():

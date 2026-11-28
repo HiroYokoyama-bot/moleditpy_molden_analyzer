@@ -1,9 +1,9 @@
-title: "ORCA Result Analyzer"
-description: "Analyze ORCA calculation results in MoleditPy."
-baseurl: "/moleditpy_orca_result_analyzer_plugin"
+title: "Molden Analyzer"
+description: "Analyze Molden files in MoleditPy."
+baseurl: "/moleditpy_molden_analyzer"
 url: "https://hiroyokoyama.github.io"
 main_site_url: "https://hiroyokoyama.github.io/python_molecular_editor"
-repository: "HiroYokoyama/moleditpy_orca_result_analyzer_plugin"
+repository: "HiroYokoyama/moleditpy_molden_analyzer"
 
 markdown: kramdown
 kramdown:

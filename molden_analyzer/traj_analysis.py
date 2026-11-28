@@ -906,7 +906,7 @@ class TrajectoryResultDialog(QDialog):
             # Request UI update on Main Window (Minimize 2D, Reset Camera)
             mw = self.gl_widget
 
-            # Treat ORCA molecules as XYZ-derived (fixed geometry)
+            # Treat Molden molecules as XYZ-derived (fixed geometry)
             mw.is_xyz_derived = True
 
             # Enter 3D mode which enables export/analysis buttons and hides 2D panel

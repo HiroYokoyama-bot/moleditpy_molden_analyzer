@@ -1,6 +1,6 @@
-"""Reading and parsing ORCA output behind a progress dialog.
+"""Reading and parsing a Molden file behind a progress dialog.
 
-A large ``.out`` is read and parsed on the GUI thread, so without feedback the
+A large file is read and parsed on the GUI thread, so without feedback the
 application looks hung.
 """
 
@@ -55,7 +55,7 @@ class LoadProgress:
         self._dlg = QProgressDialog(
             f"Reading {os.path.basename(path)}...", "Cancel", 0, 100, parent
         )
-        self._dlg.setWindowTitle("Loading ORCA Output")
+        self._dlg.setWindowTitle("Loading Molden File")
         self._dlg.setWindowModality(Qt.WindowModality.WindowModal)
         self._dlg.setMinimumDuration(_MIN_DURATION_MS)
         self._dlg.setAutoClose(False)

@@ -135,7 +135,7 @@ class _GuiCase(unittest.TestCase):
         self.parser.filename = self.path
         self.parser.data = {}
 
-        self.dlg = G.OrcaResultAnalyzerDialog(
+        self.dlg = G.MoldenAnalyzerDialog(
             self.mw, self.parser, self.path, context=self.context
         )
         self.dlg.mw = self.mw

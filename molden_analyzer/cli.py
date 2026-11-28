@@ -1,4 +1,4 @@
-"""Command line: read an output file without a window and print what was found.
+"""Command line: read a Molden file without a window and print what was found.
 
 ``moleditpy -r molden_analyzer parse FILE`` prints a summary, and
 ``--json`` the parsed data that every dialog reads, for scripts and ``jq``;
@@ -14,9 +14,9 @@ from collections import Counter
 
 from . import PLUGIN_VERSION
 from .loading import read_molden_text
-from .parser import IMAGINARY_FREQ_THRESHOLD, MoldenParser
+from .parser import IMAGINARY_FREQ_THRESHOLD, MoldenFormatError, MoldenParser
 
-PROGRAM = "ORCA"
+PROGRAM = "Molden"
 _PACKAGE = __package__ or "molden_analyzer"
 _HARTREE_TO_EV = 27.211386245988
 
@@ -32,16 +32,11 @@ def _empty(value):
     return value is None or value == [] or value == {} or value == ""
 
 
-#: Keys the parser fills with a default whatever the file holds.
-_ALWAYS_SET = ("termination_status", "charge", "mult")
-
-
 def _found_anything(data):
-    """Whether parsing recognised any part of the file; flags do not count."""
+    """Whether the file held a structure, orbitals, vibrations or geometry steps."""
     return any(
-        not _empty(value) and not isinstance(value, bool)
-        for key, value in data.items()
-        if key not in _ALWAYS_SET
+        data.get(key)
+        for key in ("atoms", "orbital_energies", "frequencies", "scan_steps")
     )
 
 
@@ -57,11 +52,6 @@ def _formula(atoms):
     order = [s for s in ("C", "H") if s in counts] if "C" in counts else []
     order += sorted(s for s in counts if s not in order)
     return "".join(s + (str(counts[s]) if counts[s] > 1 else "") for s in order)
-
-
-def _optimisation_converged(data):
-    """ORCA marks the stationary point it reached with an opt_final step."""
-    return any(step.get("type") == "opt_final" for step in data["scan_steps"])
 
 
 def _frontier(orbitals):
@@ -83,41 +73,39 @@ def _frontier(orbitals):
 def summary_lines(path, data):
     """Human-readable lines describing what *data* holds."""
     lines = [f"File:        {path}"]
-    version = data.get("version") or "(version not found)"
-    if not version.startswith(PROGRAM):
-        version = f"{PROGRAM} {version}"
-    lines.append(f"Program:     {version}")
-    lines.append(f"Status:      {data.get('termination_status') or 'unknown'}")
+    lines.append(f"Written by:  {data.get('program') or 'unknown program'}")
+    if data.get("title"):
+        lines.append(f"Title:       {data['title']}")
     atoms = data.get("atoms") or []
     if atoms:
+        charge = data.get("charge", 0) if data.get("charge_known") else "unknown"
         lines.append(
             f"Molecule:    {_formula(atoms)}, {len(atoms)} atoms, "
-            f"charge {data.get('charge', 0)}, multiplicity {data.get('mult', 1)}"
+            f"charge {charge}, multiplicity {data.get('mult', 1)}"
         )
-    if data.get("scf_energy") is not None:
-        lines.append(f"SCF energy:  {data['scf_energy']:.10f} Eh")
-    s2 = data.get("spin_s2")
-    if isinstance(s2, dict) and s2.get("actual") is not None:
-        lines.append(f"<S**2>:      {s2['actual']:.4f} (ideal {s2.get('ideal')})")
-    homo, lumo = _frontier(data.get("orbital_energies"))
+    shells = data.get("basis_set_shells") or []
+    if shells:
+        letters = sorted({sh["l"] for sh in shells})
+        kinds = "".join("SPDFGHI"[min(l_val, 6)] for l_val in letters)
+        lines.append(
+            f"Basis:       {data.get('n_basis', 0)} functions, {len(shells)} shells "
+            f"({kinds}), coefficients {data.get('coefficient_convention')}"
+        )
+    orbitals = data.get("orbital_energies") or []
+    if orbitals:
+        kind = "unrestricted" if data.get("is_unrestricted") else "restricted"
+        lines.append(f"Orbitals:    {len(orbitals)} ({kind})")
+    homo, lumo = _frontier(orbitals)
     if homo is not None and lumo is not None:
         lines.append(
             f"HOMO/LUMO:   {homo * _HARTREE_TO_EV:.3f} / {lumo * _HARTREE_TO_EV:.3f} eV "
             f"(gap {(lumo - homo) * _HARTREE_TO_EV:.3f} eV)"
         )
-    dipole = data.get("dipole")
-    if isinstance(dipole, dict) and dipole.get("magnitude_debye") is not None:
-        lines.append(f"Dipole:      {dipole['magnitude_debye']:.4f} D")
     steps = data.get("scan_steps") or []
     if steps:
-        kinds = Counter(step.get("type", "step") for step in steps)
-        lines.append(
-            "Steps:       "
-            + ", ".join(f"{n} {kind}" for kind, n in sorted(kinds.items()))
-        )
-        if kinds.get("opt_cycle") and not data.get("is_scan"):
-            state = "converged" if _optimisation_converged(data) else "not converged"
-            lines.append(f"Optimised:   {state}")
+        lines.append(f"Geometries:  {len(steps)} steps")
+        if data.get("scf_energy") is not None:
+            lines.append(f"Last energy: {data['scf_energy']:.10f}")
     modes = [m for m in data.get("frequencies") or [] if m.get("freq")]
     if modes:
         imaginary = [m["freq"] for m in modes if m["freq"] < -IMAGINARY_FREQ_THRESHOLD]
@@ -125,44 +113,27 @@ def summary_lines(path, data):
         if imaginary:
             text += f" (lowest {min(imaginary):.1f} cm-1)"
         lines.append(text)
-    thermal = data.get("thermal") or {}
-    if thermal.get("gibbs") is not None:
-        lines.append(
-            f"Gibbs:       {thermal['gibbs']:.8f} Eh at {thermal.get('temperature', '?')} K"
-        )
-    excited = data.get("tddft") or data.get("excitation_energies") or []
-    if excited:
-        lines.append(f"Excited:     {len(excited)} states")
-    if data.get("nmr_shielding"):
-        lines.append(f"NMR:         {len(data['nmr_shielding'])} shieldings")
-    charges = data.get("charges") or {}
-    if charges:
-        lines.append("Charges:     " + ", ".join(charges))
-    if data.get("nbo_orbitals"):
-        lines.append(
-            f"NBO:         {len(data['nbo_orbitals'])} orbitals, "
-            f"{len(data.get('nbo_perturbation') or [])} E(2) entries"
-        )
-    present = sorted(key for key, value in data.items() if not _empty(value))
+    for warning in data.get("warnings") or []:
+        lines.append(f"Warning:     {warning}")
     lines.append("")
-    lines.append("Sections:    " + ", ".join(present))
+    lines.append("Sections:    " + ", ".join(data.get("sections") or []))
     return lines
 
 
 def _build_parser():
     parser = argparse.ArgumentParser(
         prog=_prog(),
-        description=f"{PROGRAM} Result Analyzer {PLUGIN_VERSION}: analyse {PROGRAM} output "
+        description=f"Molden Analyzer {PLUGIN_VERSION}: analyse a Molden file "
         "without opening a window.",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
     parse = commands.add_parser(
         "parse",
-        help="read an output file and print a summary or its data",
-        description=f"Read an output file from {PROGRAM} and print a summary, or with "
+        help="read a Molden file and print a summary or its data",
+        description="Read a Molden file and print a summary, or with "
         "--json the parsed data the analysis windows use.",
     )
-    parse.add_argument("file", help=f"{PROGRAM} output file")
+    parse.add_argument("file", help="Molden file")
     parse.add_argument(
         "--json",
         action="store_true",
@@ -188,16 +159,15 @@ def _build_parser():
     xyz = commands.add_parser(
         "xyz",
         help="write the final structure, or every step, as XYZ",
-        description="Write the final structure as XYZ in Angstrom, or with --all "
-        "every step as a multi-frame XYZ: the points of a scan or IRC, otherwise "
-        "the optimisation cycles.",
+        description="Write the structure as XYZ in Angstrom, or with --all "
+        "every [GEOMETRIES] step as a multi-frame XYZ.",
     )
-    xyz.add_argument("file", help=f"{PROGRAM} output file")
+    xyz.add_argument("file", help="Molden file")
     xyz.add_argument(
         "--all",
         action="store_true",
-        help="every scan or IRC point, or every optimisation cycle, one frame "
-        "each with its energy in the comment line",
+        help="every [GEOMETRIES] step, one frame each with its energy in the "
+        "comment line",
     )
     xyz.add_argument(
         "-o",
@@ -215,8 +185,11 @@ def _load(path):
     except OSError as exc:
         print(f"Error: cannot read {path}: {exc}", file=sys.stderr)
         return None, 1
+    except MoldenFormatError as exc:
+        print(f"Error: {path} is not a readable Molden file: {exc}", file=sys.stderr)
+        return None, 1
     if not _found_anything(data):
-        print(f"Error: {path} does not look like {PROGRAM} output.", file=sys.stderr)
+        print(f"Error: {path} does not look like a {PROGRAM} file.", file=sys.stderr)
         return None, 1
     return data, None
 
@@ -240,24 +213,17 @@ def xyz_frame(atoms, coords, comment):
 
 
 def _step_comment(step):
-    if step.get("type") == "scan_step" and step.get("scan_step_id") is not None:
-        parts = [f"point {step['scan_step_id']}"]
-    else:
-        parts = [f"{step.get('type', 'step')} {step.get('step', '')}".strip()]
+    parts = [f"step {step.get('step', '')}".strip()]
     if step.get("energy") is not None:
-        parts.append(f"E = {step['energy']:.10f} Eh")
-    if step.get("scan_coord") is not None:
-        parts.append(f"coordinate = {step['scan_coord']}")
+        parts.append(f"E = {step['energy']:.10f}")
     return "  ".join(parts)
 
 
 def trajectory_steps(data):
-    """The steps to write: a scan's or IRC's points, otherwise every cycle."""
-    steps = [
+    """The [GEOMETRIES] steps that carry a structure."""
+    return [
         s for s in data.get("scan_steps") or [] if s.get("atoms") and s.get("coords")
     ]
-    points = [s for s in steps if s.get("type") == "scan_step"]
-    return points or steps
 
 
 def _xyz_command(args):
@@ -269,7 +235,7 @@ def _xyz_command(args):
         steps = trajectory_steps(data)
         if not steps:
             print(
-                f"Error: {name} has no optimisation, scan or IRC steps.",
+                f"Error: {name} has no [GEOMETRIES] steps.",
                 file=sys.stderr,
             )
             return 1
@@ -283,7 +249,7 @@ def _xyz_command(args):
             return 1
         comment = name
         if data.get("scf_energy") is not None:
-            comment += f"  E = {data['scf_energy']:.10f} Eh"
+            comment += f"  E = {data['scf_energy']:.10f}"
         frames = [xyz_frame(data["atoms"], data["coords"], comment)]
     _write(args, "\n".join(frames))
     return 0

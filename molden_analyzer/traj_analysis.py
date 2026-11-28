@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
 )
 from PySide6.QtCore import Qt, QTimer
-from .parser import OrcaParser
+from .xyz import parse_xyz_content
 from .gif_export import Image, HAS_PIL, encode_frames_to_gif
 from .utils import (
     get_default_export_path,
@@ -812,8 +812,7 @@ class TrajectoryResultDialog(QDialog):
         try:
             with open(path, "r", encoding="utf-8", errors="replace") as f:
                 content = f.read()
-            parser = OrcaParser()
-            steps = parser.parse_xyz_content(content)
+            steps = parse_xyz_content(content)
             if not steps:
                 if not silent:
                     QMessageBox.warning(

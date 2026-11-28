@@ -20,12 +20,12 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QAction, QIcon, QDesktopServices
 from PySide6.QtCore import QSize, Qt, QObject, QEvent, QTimer, QUrl
-from .loading import load_orca_parser
+from .loading import load_molden_parser
 from .parser import IMAGINARY_FREQ_THRESHOLD
 from .utils import (
     normalize_atom_symbol,
     determine_bonds_without_dummies,
-    list_orca_output_files,
+    list_molden_files,
     clear_atom_color_overrides,
     sync_main_window_file,
     notify,
@@ -203,7 +203,7 @@ def build_status_suffix(data: dict) -> tuple[str, int]:
     return f" ({n} {label})", n
 
 
-class OrcaResultAnalyzerDialog(QDialog):
+class MoldenAnalyzerDialog(QDialog):
     """Main plugin window: loads ORCA output, drives the 3D view and analysis dialogs."""
 
     # pylint: disable=attribute-defined-outside-init,access-member-before-definition
@@ -216,7 +216,7 @@ class OrcaResultAnalyzerDialog(QDialog):
         self.file_path = file_path
         self.context = context
 
-        self.setWindowTitle(f"ORCA Result Analyzer (v{PLUGIN_VERSION})")
+        self.setWindowTitle(f"Molden Analyzer (v{PLUGIN_VERSION})")
         self.resize(450, 600)
         self.setAcceptDrops(True)  # enable folder/file drag-and-drop
         self._positioned = False
@@ -292,7 +292,7 @@ class OrcaResultAnalyzerDialog(QDialog):
 
     def _open_directory_path(self, directory: str):
         """Run the Select-from-Directory picker for a specific *directory*."""
-        found = list_orca_output_files(directory)
+        found = list_molden_files(directory)
         if not found:
             QMessageBox.information(
                 self,
@@ -387,7 +387,7 @@ class OrcaResultAnalyzerDialog(QDialog):
         analysis_menu.aboutToShow.connect(self._refresh_nics_action)
         self._refresh_nics_action()
         help_menu = menu_bar.addMenu("&Help")
-        about_action = QAction("&About ORCA Result Analyzer", self)
+        about_action = QAction("&About Molden Analyzer", self)
         about_action.triggered.connect(self.show_about)
         help_menu.addAction(about_action)
 
@@ -872,12 +872,12 @@ class OrcaResultAnalyzerDialog(QDialog):
         """Show About dialog."""
         QMessageBox.about(
             self,
-            "About ORCA Result Analyzer",
-            f"<b>ORCA Result Analyzer v{PLUGIN_VERSION}</b><br><br>"
+            "About Molden Analyzer",
+            f"<b>Molden Analyzer v{PLUGIN_VERSION}</b><br><br>"
             "Comprehensive analyzer for ORCA quantum chemistry output files.<br><br>"
             "<b>Author:</b> Hiromichi Yokoyama<br>"
             "<b>License:</b> LGPL-3.0-or-later License<br>"
-            '<b>GitHub:</b> <a href="https://github.com/HiroYokoyama/moleditpy_orca_result_analyzer_plugin">https://github.com/HiroYokoyama/moleditpy_orca_result_analyzer_plugin</a>',
+            '<b>GitHub:</b> <a href="https://github.com/HiroYokoyama/moleditpy_molden_analyzer_plugin">https://github.com/HiroYokoyama/moleditpy_molden_analyzer_plugin</a>',
         )
 
     def open_file(self):
@@ -909,7 +909,7 @@ class OrcaResultAnalyzerDialog(QDialog):
         clear_atom_color_overrides(self.mw)
 
         try:
-            new_parser = load_orca_parser(path, self)
+            new_parser = load_molden_parser(path, self)
             if new_parser is None:  # cancelled by the user
                 notify(self, "Loading cancelled", 3000)
                 return

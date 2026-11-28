@@ -1,6 +1,6 @@
-"""Plugin entry points and metadata for the ORCA Result Analyzer plugin."""
+"""Plugin entry points and metadata for the Molden Analyzer plugin."""
 
-PLUGIN_NAME = "ORCA Result Analyzer"
+PLUGIN_NAME = "Molden Analyzer"
 PLUGIN_VERSION = "5.3.2"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Comprehensive analyzer for ORCA output files (.out). Includes Vibrational, MO, TDDFT, and NMR analysis."
@@ -17,10 +17,10 @@ _context = None  # Stored from initialize() so run() can use the registry API
 
 def _read_orca_file(path, parent_widget):
     """Read an ORCA output file trying several encodings. Returns content string or None."""
-    from .loading import read_orca_text
+    from .loading import read_molden_text
 
     try:
-        return read_orca_text(path)
+        return read_molden_text(path)
     except (OSError, ValueError) as e:
         QMessageBox.critical(
             parent_widget, "Error Reading File", f"Could not read file:\n{e}"
@@ -33,10 +33,10 @@ def _open_orca_file(path, context):
     QApplication.processEvents()
     mw = context.get_main_window()
 
-    from .loading import load_orca_parser
+    from .loading import load_molden_parser
 
     try:
-        parser = load_orca_parser(path, mw)
+        parser = load_molden_parser(path, mw)
     except (OSError, ValueError) as e:
         QMessageBox.critical(mw, "Error Reading File", f"Could not read file:\n{e}")
         return
@@ -59,9 +59,9 @@ def _open_orca_file(path, context):
     clear_atom_color_overrides(mw)
     sync_main_window_file(mw, path, context)
 
-    from .gui import OrcaResultAnalyzerDialog
+    from .gui import MoldenAnalyzerDialog
 
-    win = OrcaResultAnalyzerDialog(mw, parser, path, context)
+    win = MoldenAnalyzerDialog(mw, parser, path, context)
     context.register_window("analyzer", win)
 
     win.show()
@@ -93,14 +93,14 @@ def _open_orca_analyzer_empty(context):
         except (RuntimeError, AttributeError) as e:
             logging.warning("Could not re-raise the existing analyzer window: %s", e)
 
-    from .parser import OrcaParser
-    from .gui import OrcaResultAnalyzerDialog
+    from .parser import MoldenParser
+    from .gui import MoldenAnalyzerDialog
     from .utils import clear_atom_color_overrides
 
-    parser = OrcaParser()  # empty — no file loaded
+    parser = MoldenParser()  # empty — no file loaded
     clear_atom_color_overrides(mw)
 
-    win = OrcaResultAnalyzerDialog(mw, parser, "", context)
+    win = MoldenAnalyzerDialog(mw, parser, "", context)
     context.register_window("analyzer", win)
 
     win.show()
@@ -133,7 +133,7 @@ def _on_document_reset(context):
 
 
 def initialize(context):
-    """Initialize the ORCA Result Analyzer plugin.
+    """Initialize the Molden Analyzer plugin.
 
     Registers file openers for .out with HIGH PRIORITY (100).
     """
@@ -166,7 +166,7 @@ def initialize(context):
 
     # Extensions menu entry — opens analyzer without requiring a file first
     context.add_menu_action(
-        "Extensions/ORCA Result Analyzer",
+        "Extensions/Molden Analyzer",
         lambda: _open_orca_analyzer_empty(context),
     )
 

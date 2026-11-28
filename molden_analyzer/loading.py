@@ -10,7 +10,7 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QProgressDialog
 
-from .parser import OrcaParser, ParseCancelled
+from .parser import MoldenParser, ParseCancelled
 
 #: Tried in order for BOM-less files. UTF-16 is deliberately absent: almost any
 #: even-length byte string decodes as UTF-16, so a cp1252 file used to come back
@@ -27,7 +27,7 @@ _READ_FRACTION = 0.25
 _MIN_DURATION_MS = 300
 
 
-def read_orca_text(path: str) -> str:
+def read_molden_text(path: str) -> str:
     """Return the text of *path*, trying several encodings.
 
     UTF-16 is used only when the file starts with its byte-order mark.
@@ -105,20 +105,20 @@ class LoadProgress:
             logging.debug("LoadProgress: hide/close/delete failed — %s", exc)
 
 
-def load_orca_parser(path, parent):
+def load_molden_parser(path, parent):
     """Read and parse *path* behind a progress dialog.
 
-    Returns a loaded :class:`OrcaParser`, or ``None`` if the user cancelled.
+    Returns a loaded :class:`MoldenParser`, or ``None`` if the user cancelled.
     I/O errors propagate to the caller, which owns the error reporting.
     """
     progress = LoadProgress(parent, path)
     try:
-        content = read_orca_text(path)
+        content = read_molden_text(path)
         if progress.cancelled:
             return None
         progress.read_done(path)
 
-        parser = OrcaParser()
+        parser = MoldenParser()
         try:
             parser.load_from_memory(content, path, progress=progress.on_parse_step)
         except ParseCancelled:

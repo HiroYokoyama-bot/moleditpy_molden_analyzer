@@ -201,7 +201,7 @@ def sync_main_window_file(mw, path: str, context=None) -> None:
             logging.warning("sync_main_window_file: %s", exc)
 
 
-def list_orca_output_files(directory: str) -> list[str]:
+def list_molden_files(directory: str) -> list[str]:
     """Return a sorted list of ``*.out`` filenames found in *directory*.
 
     Only the bare filenames (not full paths) are returned.  An empty list is
@@ -215,7 +215,7 @@ def list_orca_output_files(directory: str) -> list[str]:
     try:
         return sorted(f for f in os.listdir(directory) if f.lower().endswith(".out"))
     except OSError as exc:
-        logging.debug("list_orca_output_files: cannot list '%s' — %s", directory, exc)
+        logging.debug("list_molden_files: cannot list '%s' — %s", directory, exc)
         return []
 
 

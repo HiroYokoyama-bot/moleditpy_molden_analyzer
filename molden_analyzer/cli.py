@@ -1,6 +1,6 @@
 """Command line: read an output file without a window and print what was found.
 
-``moleditpy -r orca_result_analyzer parse FILE`` prints a summary, and
+``moleditpy -r molden_analyzer parse FILE`` prints a summary, and
 ``--json`` the parsed data that every dialog reads, for scripts and ``jq``;
 ``xyz FILE`` writes the final structure, and ``xyz --all`` every step.
 No QApplication is created.
@@ -13,11 +13,11 @@ import sys
 from collections import Counter
 
 from . import PLUGIN_VERSION
-from .loading import read_orca_text
-from .parser import IMAGINARY_FREQ_THRESHOLD, OrcaParser
+from .loading import read_molden_text
+from .parser import IMAGINARY_FREQ_THRESHOLD, MoldenParser
 
 PROGRAM = "ORCA"
-_PACKAGE = __package__ or "orca_result_analyzer"
+_PACKAGE = __package__ or "molden_analyzer"
 _HARTREE_TO_EV = 27.211386245988
 
 
@@ -47,8 +47,8 @@ def _found_anything(data):
 
 def parse_file(path):
     """Read and parse *path*, returning the parser's data dict."""
-    parser = OrcaParser()
-    parser.load_from_memory(read_orca_text(path), path)
+    parser = MoldenParser()
+    parser.load_from_memory(read_molden_text(path), path)
     return parser.data
 
 

@@ -1,110 +1,181 @@
-"""OrcaParser: assembles the parsing mixins and drives parse_all's step order."""
+"""MoldenParser: reads a Molden-format file into the data dict the dialogs use.
 
+Sections read: [Atoms], [GTO], [5D]/[5D7F]/[5D10F]/[7F]/[9G], [MO], [FREQ],
+[FR-COORD], [FR-NORM-COORD], [INT], [GEOCONV] and [GEOMETRIES] (XYZ).
+Anything else is kept by name in ``data["sections"]`` and otherwise ignored.
+"""
+
+import logging
+import math
 import re
-
-from .parser_structure import _StructureParsingMixin
-from .parser_electronic import _ElectronicParsingMixin
-from .parser_properties import _PropertyParsingMixin, AU_TO_DEBYE
-from .parser_spectra import _SpectraParsingMixin, IMAGINARY_FREQ_THRESHOLD
 
 __all__ = [
     "ParseCancelled",
-    "OrcaParser",
-    "AU_TO_DEBYE",
+    "MoldenParser",
+    "MoldenFormatError",
     "IMAGINARY_FREQ_THRESHOLD",
+    "BOHR_TO_ANG",
+    "looks_like_molden",
 ]
+
+BOHR_TO_ANG = 0.529177210903
+HARTREE_TO_EV = 27.211386245988
+
+#: Modes below -this (cm^-1) count as imaginary; smaller negative values are
+#: numerical noise from unprojected rotations and translations.
+IMAGINARY_FREQ_THRESHOLD = 10.0
+
+_ELEMENTS = (
+    "X H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co "
+    "Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te "
+    "I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir "
+    "Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No "
+    "Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og"
+).split()
+_SYMBOL_TO_Z = {s.upper(): z for z, s in enumerate(_ELEMENTS)}
+
+_SHELL_L = {"s": 0, "p": 1, "d": 2, "f": 3, "g": 4, "h": 5, "i": 6}
+_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*(.*)$")
+_FLOAT_FIX = str.maketrans({"D": "E", "d": "E"})
+
+# Component labels in Molden order. Spherical: m = 0, +1, -1, +2, -2, ...
+_CART_LABELS = {
+    0: ["s"],
+    1: ["px", "py", "pz"],
+    2: ["dxx", "dyy", "dzz", "dxy", "dxz", "dyz"],
+    3: [
+        "fxxx", "fyyy", "fzzz", "fxyy", "fxxy",
+        "fxxz", "fxzz", "fyzz", "fyyz", "fxyz",
+    ],
+    4: [
+        "gxxxx", "gyyyy", "gzzzz", "gxxxy", "gxxxz",
+        "gxyyy", "gyyyz", "gxzzz", "gyzzz", "gxxyy",
+        "gxxzz", "gyyzz", "gxxyz", "gxyyz", "gxyzz",
+    ],
+}  # fmt: skip
 
 
 class ParseCancelled(Exception):
     """Raised by a progress callback to abort ``parse_all`` between steps."""
 
 
-class OrcaParser(
-    _StructureParsingMixin,
-    _ElectronicParsingMixin,
-    _PropertyParsingMixin,
-    _SpectraParsingMixin,
-):
-    """Parser for ORCA quantum chemistry output files"""
+class MoldenFormatError(ValueError):
+    """The text is not a Molden file this parser can read."""
+
+
+def _to_float(token: str) -> float:
+    """Float that also accepts Fortran ``D`` exponents."""
+    return float(token.translate(_FLOAT_FIX))
+
+
+def looks_like_molden(text: str) -> bool:
+    """Whether *text* (or its first few KB) is plausibly a Molden file."""
+    head = text[:4096].lower()
+    return "[molden format]" in head or (
+        "[atoms]" in head and ("[gto]" in head or "[mo]" in head)
+    ) or "[fr-coord]" in head or "[geometries]" in head
+
+
+def _spherical_labels(l_val: int) -> list[str]:
+    letter = "spdfghi"[l_val]
+    labels = [f"{letter}0"]
+    for m in range(1, l_val + 1):
+        labels += [f"{letter}+{m}", f"{letter}-{m}"]
+    return labels
+
+
+def _element_symbol(label: str, z: int | None) -> str:
+    """Element symbol from the atomic number, falling back to the label."""
+    if z is not None and 0 < z < len(_ELEMENTS):
+        return _ELEMENTS[z]
+    letters = re.match(r"[A-Za-z]+", label or "")
+    if not letters:
+        return "X"
+    sym = letters.group(0)
+    for cand in (sym[:2], sym[:1]):
+        if cand.upper() in _SYMBOL_TO_Z:
+            return cand[0].upper() + cand[1:].lower()
+    return "X"
+
+
+def _primitive_overlap(a: float, b: float, l_val: int) -> float:
+    """Overlap of two unit-normalized, same-centre primitives of angular momentum l."""
+    return (2.0 * math.sqrt(a * b) / (a + b)) ** (l_val + 1.5)
+
+
+def _contraction_norm(exps, coeffs, l_val) -> float:
+    """Self-overlap of a contraction over unit-normalized primitives."""
+    total = 0.0
+    for a, ca in zip(exps, coeffs):
+        for b, cb in zip(exps, coeffs):
+            total += ca * cb * _primitive_overlap(a, b, l_val)
+    return total
+
+
+def _radial_prefactor(a: float, l_val: int) -> float:
+    """(2a/pi)^(3/4) (4a)^(l/2): the primitive norm some writers fold into coefficients."""
+    return (2.0 * a / math.pi) ** 0.75 * (4.0 * a) ** (l_val / 2.0)
+
+
+class MoldenParser:
+    """Parser for Molden-format files (``.molden``, ``.molden.input``, ``.mold``)."""
 
     def __init__(self):
         self.filename = ""
         self.raw_content = ""
         self.lines = []
+        self.sections = {}
         self._reset_data()
 
     def _reset_data(self):
         """Discard every result derived from the previous input."""
+        self.sections = {}
         self.data = {
-            "scf_traces": [],  # List of SCF energy values per iteration
-            "converged": False,
-            "scf_energy": None,
+            "program": None,
+            "title": "",
             "atoms": [],
             "coords": [],
+            "atomic_numbers": [],
             "charge": 0,
             "mult": 1,
-            "frequencies": [],  # List of dicts: {freq, ir, raman, vector}
-            "excitation_energies": [],  # TDDFT
-            "dipole": None,
-            "dipoles": None,
-            "nmr_shielding": [],
-            "nmr_couplings": [],
-            "charges": {},  # Type -> List
-            "version": None,
+            "charge_known": False,
+            "basis_set_shells": [],
+            "pure": {"d": False, "f": False, "g": False},
+            "n_basis": 0,
+            "mo_coeffs": {},
+            "orbital_energies": [],
+            "mos": [],
+            "is_unrestricted": False,
+            "frequencies": [],
             "scan_steps": [],
-            "all_steps": [],
-            "termination_status": "Running",
+            "converged": False,
+            "scf_energy": None,
+            "coefficient_convention": None,
+            "sections": [],
+            "warnings": [],
+            "termination_status": "Molden file",
+            "version": None,
         }
 
-    #: (method name, label) in execution order. Gradients must be parsed
-    #: before the trajectory so they can be linked to it.
+    #: (method name, label) in execution order. Atoms first: the basis set
+    #: and the vibrations are placed on them.
     PARSE_STEPS = (
-        ("parse_basic", "Reading job information"),
-        ("parse_gradients", "Reading gradients"),
-        ("parse_trajectory", "Reading trajectory"),
-        ("parse_frequencies", "Reading vibrational frequencies"),
-        ("parse_thermal", "Reading thermochemistry"),
-        ("parse_mo_coeffs", "Reading MO coefficients"),
-        ("parse_orbital_energies", "Reading orbital energies"),
-        ("parse_charges", "Reading atomic charges"),
-        ("parse_mayer_bond_orders", "Reading Mayer bond orders"),
-        ("parse_nbo_orbitals", "Reading NBO orbitals"),
-        ("parse_nbo_hybrids", "Reading NBO hybrids"),
-        ("parse_nbo_perturbation", "Reading NBO perturbation analysis"),
-        ("parse_nbo_totals", "Reading NBO Lewis totals"),
-        ("parse_nbo_population", "Reading NBO population breakdown"),
-        ("parse_nbo_configurations", "Reading NBO electron configurations"),
-        ("parse_nbo_nao", "Reading NAO occupancies"),
-        ("parse_nbo_bending", "Reading NBO bond bending"),
-        ("parse_dipole", "Reading dipole moment"),
-        ("parse_spin_contamination", "Reading spin contamination"),
-        ("parse_dispersion", "Reading dispersion correction"),
-        ("parse_energy_components", "Reading energy components"),
-        ("parse_tddft", "Reading TD-DFT excitations"),
-        ("parse_nmr", "Reading NMR data"),
+        ("parse_header", "Reading header"),
+        ("parse_atoms", "Reading atoms"),
         ("parse_basis_set", "Reading basis set"),
-        ("parse_scf_trace", "Reading SCF convergence"),
-        ("parse_scan_results_table", "Reading scan results"),
+        ("parse_mo_coeffs", "Reading molecular orbitals"),
+        ("parse_frequencies", "Reading vibrational modes"),
+        ("parse_trajectory", "Reading geometry steps"),
+        ("derive_charge_and_mult", "Working out charge and multiplicity"),
     )
 
     def load_from_memory(self, content, filename="", progress=None):
-        """Store the ORCA output text and run parse_all on it."""
+        """Store the Molden text and run parse_all on it."""
         self._reset_data()
         self.filename = filename
         self.raw_content = content
-        lines = content.splitlines()
-        # Concatenated runs and compound jobs must not share final properties.
-        start = 0
-        version_line = None
-        for i, line in enumerate(lines):
-            if re.match(r"^\s*Program Version\s+\d", line):
-                start = i
-                version_line = line
-            elif re.match(r"^\s*\*?\s*JOB NUMBER\s+\d+\s*\*?\s*$", line):
-                start = i
-        self.lines = lines[start:]
-        if version_line and not any("Program Version" in line for line in self.lines):
-            self.lines.insert(0, version_line)
+        self.lines = content.splitlines()
+        self._split_sections()
         self.parse_all(progress=progress)
 
     def parse_all(self, progress=None):
@@ -120,3 +191,528 @@ class OrcaParser(
             getattr(self, method)()
         if progress is not None:
             progress(total, total, "Finished")
+
+    # ------------------------------------------------------------------
+    # Section splitting
+    # ------------------------------------------------------------------
+
+    def _split_sections(self):
+        """Index every ``[Name] args`` section: name -> (args, body lines)."""
+        current = None
+        for line in self.lines:
+            m = _SECTION_RE.match(line)
+            if m:
+                name = m.group(1).strip().upper()
+                current = name
+                # A repeated section (concatenated files) replaces the earlier one.
+                self.sections[name] = (m.group(2).strip(), [])
+                continue
+            if current is not None:
+                self.sections[current][1].append(line)
+        self.data["sections"] = list(self.sections)
+        for flag, shells in (
+            ("5D", "df"),
+            ("5D7F", "df"),
+            ("5D10F", "d"),
+            ("7F", "f"),
+            ("9G", "g"),
+        ):
+            if flag in self.sections:
+                for letter in shells:
+                    self.data["pure"][letter] = True
+
+    def _body(self, name):
+        return self.sections.get(name, ("", []))[1]
+
+    def _args(self, name):
+        return self.sections.get(name, ("", []))[0]
+
+    # ------------------------------------------------------------------
+    # Steps
+    # ------------------------------------------------------------------
+
+    def parse_header(self):
+        """Title and, where it says so, the program that wrote the file."""
+        title = " ".join(t.strip() for t in self._body("TITLE") if t.strip())
+        self.data["title"] = title
+        low = title.lower()
+        for key, name in (
+            ("orca", "ORCA"),
+            ("psi4", "Psi4"),
+            ("pyscf", "PySCF"),
+            ("molpro", "Molpro"),
+            ("turbomole", "Turbomole"),
+            ("xtb", "xtb"),
+            ("multiwfn", "Multiwfn"),
+            ("cfour", "CFOUR"),
+            ("dalton", "Dalton"),
+            ("gamess", "GAMESS"),
+            ("nwchem", "NWChem"),
+            ("q-chem", "Q-Chem"),
+            ("molcas", "Molcas"),
+        ):
+            if key in low:
+                self.data["program"] = name
+                break
+
+    def parse_atoms(self):
+        """[Atoms] (Angs or AU), falling back to [FR-COORD] for vibration-only files."""
+        atoms, coords, zs = [], [], []
+        if "ATOMS" in self.sections:
+            unit = self._args("ATOMS").lower()
+            scale = BOHR_TO_ANG if unit.startswith("au") or "bohr" in unit else 1.0
+            for line in self._body("ATOMS"):
+                parts = line.split()
+                if len(parts) < 6:
+                    continue
+                try:
+                    z = int(parts[2])
+                    xyz = [_to_float(p) * scale for p in parts[3:6]]
+                except ValueError:
+                    logging.warning("Molden: unreadable [Atoms] row %r", line)
+                    continue
+                atoms.append(_element_symbol(parts[0], z))
+                zs.append(z)
+                coords.append(xyz)
+        if not atoms:
+            atoms, coords = self._read_fr_coord()
+            zs = [_SYMBOL_TO_Z.get(a.upper(), 0) for a in atoms]
+        self.data["atoms"] = atoms
+        self.data["coords"] = coords
+        self.data["atomic_numbers"] = zs
+
+    def _read_fr_coord(self):
+        """Atoms and coordinates (Angstrom) from [FR-COORD], which is in Bohr."""
+        atoms, coords = [], []
+        for line in self._body("FR-COORD"):
+            parts = line.split()
+            if len(parts) < 4:
+                continue
+            try:
+                xyz = [_to_float(p) * BOHR_TO_ANG for p in parts[1:4]]
+            except ValueError:
+                logging.warning("Molden: unreadable [FR-COORD] row %r", line)
+                continue
+            atoms.append(_element_symbol(parts[0], None))
+            coords.append(xyz)
+        return atoms, coords
+
+    def parse_basis_set(self):
+        """[GTO]: shells per atom, with contraction coefficients normalized.
+
+        Writers disagree on what a contraction coefficient means: most give it
+        for unit-normalized primitives, while ORCA's orca_2mkl folds each
+        primitive's (2a/pi)^(3/4)(4a)^(l/2) norm into it. Both readings are
+        tried and the one whose contractions come out closest to unit norm is
+        kept; then every contraction is rescaled to unit norm, which is what
+        the MO coefficients refer to.
+        """
+        body = self._body("GTO")
+        if not body or not self.data["atoms"]:
+            return
+        raw_shells = []
+        i = 0
+        atom_idx = None
+        n = len(body)
+        while i < n:
+            parts = body[i].split()
+            i += 1
+            if not parts:
+                continue
+            head = parts[0].lower()
+            if head not in _SHELL_L and head != "sp":
+                try:
+                    atom_idx = int(parts[0]) - 1
+                except ValueError:
+                    logging.warning("Molden: unexpected [GTO] line %r", body[i - 1])
+                continue
+            if atom_idx is None:
+                raise MoldenFormatError("[GTO] shell before any atom index")
+            try:
+                n_prim = int(parts[1])
+                scale = _to_float(parts[2]) if len(parts) > 2 else 1.0
+            except (IndexError, ValueError) as e:
+                raise MoldenFormatError(
+                    f"[GTO] shell header {body[i - 1]!r} unreadable: {e}"
+                ) from e
+            exps, c1, c2 = [], [], []
+            for _ in range(n_prim):
+                if i >= n:
+                    raise MoldenFormatError("[GTO] ended inside a shell")
+                vals = body[i].split()
+                i += 1
+                try:
+                    exps.append(_to_float(vals[0]) * scale * scale)
+                    c1.append(_to_float(vals[1]))
+                    if head == "sp":
+                        c2.append(_to_float(vals[2]))
+                except (IndexError, ValueError) as e:
+                    raise MoldenFormatError(
+                        f"[GTO] primitive {body[i - 1]!r} unreadable: {e}"
+                    ) from e
+            if head == "sp":
+                raw_shells.append((atom_idx, 0, exps, c1))
+                raw_shells.append((atom_idx, 1, exps, c2))
+            else:
+                raw_shells.append((atom_idx, _SHELL_L[head], exps, c1))
+
+        convention = self._detect_convention(raw_shells)
+        self.data["coefficient_convention"] = convention
+
+        shells = []
+        n_basis = 0
+        for atom_idx, l_val, exps, coeffs in raw_shells:
+            if not 0 <= atom_idx < len(self.data["atoms"]):
+                raise MoldenFormatError(
+                    f"[GTO] refers to atom {atom_idx + 1}, but [Atoms] has "
+                    f"{len(self.data['atoms'])}"
+                )
+            if convention == "prenormalized":
+                coeffs = [
+                    c / _radial_prefactor(a, l_val) for a, c in zip(exps, coeffs)
+                ]
+            norm = _contraction_norm(exps, coeffs, l_val)
+            if norm <= 0:
+                raise MoldenFormatError(
+                    f"[GTO] shell on atom {atom_idx + 1} has zero norm"
+                )
+            coeffs = [c / math.sqrt(norm) for c in coeffs]
+            if l_val < 2:
+                pure = False
+                n_funcs = 2 * l_val + 1
+            else:
+                # h and above have no Cartesian convention here; the engine refuses them.
+                pure = self.data["pure"].get("dfg"[l_val - 2], True) if l_val <= 4 else True
+                n_funcs = 2 * l_val + 1 if pure else (l_val + 1) * (l_val + 2) // 2
+            shells.append(
+                {
+                    "atom_idx": atom_idx,
+                    "origin": list(self.data["coords"][atom_idx]),
+                    "l": l_val,
+                    "pure": bool(pure),
+                    "exps": exps,
+                    "coeffs": coeffs,
+                    "n_funcs": n_funcs,
+                }
+            )
+            n_basis += n_funcs
+        self.data["basis_set_shells"] = shells
+        self.data["n_basis"] = n_basis
+
+    @staticmethod
+    def _detect_convention(raw_shells):
+        """'normalized' or 'prenormalized': which reading gives unit-norm contractions."""
+        score_plain = 0.0
+        score_pre = 0.0
+        for _atom, l_val, exps, coeffs in raw_shells:
+            plain = _contraction_norm(exps, coeffs, l_val)
+            pre = _contraction_norm(
+                exps,
+                [c / _radial_prefactor(a, l_val) for a, c in zip(exps, coeffs)],
+                l_val,
+            )
+            score_plain += abs(math.log(plain)) if plain > 0 else 50.0
+            score_pre += abs(math.log(pre)) if pre > 0 else 50.0
+        return "prenormalized" if score_pre < score_plain else "normalized"
+
+    def _basis_labels(self):
+        """(atom_idx, symbol, label) for every basis function, in Molden order."""
+        labels = []
+        counters = {}
+        for sh in self.data["basis_set_shells"]:
+            a = sh["atom_idx"]
+            l_val = sh["l"]
+            key = (a, l_val)
+            counters[key] = counters.get(key, 0) + 1
+            shell_no = counters[key] + l_val
+            if l_val >= 2 and sh["pure"]:
+                comps = _spherical_labels(l_val)
+            else:
+                comps = _CART_LABELS.get(l_val) or _spherical_labels(l_val)
+            for comp in comps:
+                labels.append((a, self.data["atoms"][a], f"{shell_no}{comp}"))
+        return labels
+
+    #: Spherical components whose sign orca_2mkl writes inverted relative to
+    #: the standard real solid harmonics the Molden format (and every other
+    #: writer) uses. Verified against ORCA's own cube output.
+    ORCA_INVERTED_COMPONENTS = {3: (3, -3), 4: (3, -3, 4, -4)}
+
+    def _component_signs(self, n_vec):
+        """Per-basis-function sign applied to MO coefficients on reading."""
+        signs = [1.0] * n_vec
+        if self.data["program"] != "ORCA":
+            return signs
+        k = 0
+        for sh in self.data["basis_set_shells"]:
+            l_val = sh["l"]
+            if sh["pure"] and l_val in self.ORCA_INVERTED_COMPONENTS:
+                ms = [0]
+                for m in range(1, l_val + 1):
+                    ms += [m, -m]
+                for pos, m in enumerate(ms):
+                    if m in self.ORCA_INVERTED_COMPONENTS[l_val] and k + pos < n_vec:
+                        signs[k + pos] = -1.0
+            k += sh["n_funcs"]
+        self.data["orca_sign_fix"] = True
+        return signs
+
+    def parse_mo_coeffs(self):
+        """[MO]: energies, spins, occupations and coefficient vectors."""
+        body = self._body("MO")
+        if not body:
+            return
+        orbitals = []
+        cur = None
+        for line in body:
+            s = line.strip()
+            if not s:
+                continue
+            if "=" in s:
+                key, _, val = s.partition("=")
+                key = key.strip().lower()
+                val = val.strip()
+                if cur is None or cur["_has_coeffs"]:
+                    cur = {"sym": "", "energy": 0.0, "spin": "alpha", "occ": 0.0,
+                           "coeffs": {}, "_has_coeffs": False}  # fmt: skip
+                    orbitals.append(cur)
+                if key == "sym":
+                    cur["sym"] = val
+                elif key == "ene":
+                    cur["energy"] = _to_float(val)
+                elif key == "spin":
+                    cur["spin"] = "beta" if val.lower().startswith("b") else "alpha"
+                elif key == "occup":
+                    cur["occ"] = _to_float(val)
+                continue
+            parts = s.split()
+            if cur is None or len(parts) < 2:
+                continue
+            try:
+                idx = int(parts[0])
+                cur["coeffs"][idx] = _to_float(parts[1])
+            except ValueError:
+                logging.warning("Molden: unreadable [MO] coefficient line %r", line)
+                continue
+            cur["_has_coeffs"] = True
+
+        has_beta = any(o["spin"] == "beta" for o in orbitals)
+        self.data["is_unrestricted"] = has_beta
+        n_basis = self.data["n_basis"]
+        max_idx = max((max(o["coeffs"]) for o in orbitals if o["coeffs"]), default=0)
+        if n_basis and max_idx > n_basis:
+            self.data["warnings"].append(
+                f"[MO] uses basis function {max_idx} but [GTO] defines only "
+                f"{n_basis}; orbitals cannot be drawn."
+            )
+        n_vec = max(n_basis, max_idx)
+        labels = self._basis_labels()
+        signs = self._component_signs(n_vec)
+
+        counters = {"alpha": 0, "beta": 0}
+        mo_coeffs = {}
+        energies = []
+        for orb in orbitals:
+            spin = orb["spin"] if has_beta else "restricted"
+            ckey = "beta" if orb["spin"] == "beta" else "alpha"
+            idx = counters[ckey]
+            counters[ckey] += 1
+            vec = [0.0] * n_vec
+            for k, v in orb["coeffs"].items():
+                if 1 <= k <= n_vec:
+                    vec[k - 1] = v * signs[k - 1]
+            coeffs = []
+            for k, v in enumerate(vec):
+                a, sym, lab = labels[k] if k < len(labels) else (-1, "?", f"bf{k + 1}")
+                coeffs.append({"atom_idx": a, "sym": sym, "orb": lab, "coeff": v})
+            key = f"{idx}_{spin}"
+            mo_coeffs[key] = {
+                "coeffs": coeffs,
+                "spin": spin,
+                "energy": orb["energy"],
+                "occ": orb["occ"],
+                "id": idx,
+                "sym": orb["sym"],
+            }
+            entry = {
+                "index": idx,
+                "id": idx,
+                "occupation": orb["occ"],
+                "occ": orb["occ"],
+                "energy_eh": orb["energy"],
+                "energy_ev": orb["energy"] * HARTREE_TO_EV,
+                "energy": orb["energy"],
+                "spin": spin,
+                "sym": orb["sym"],
+                "type": "occupied" if orb["occ"] > 0.1 else "virtual",
+            }
+            energies.append(entry)
+        self.data["mo_coeffs"] = mo_coeffs
+        self.data["orbital_energies"] = energies
+        self.data["mos"] = energies
+
+    def parse_frequencies(self):
+        """[FREQ] with [FR-NORM-COORD] displacements and [INT] IR intensities."""
+        freqs = []
+        for line in self._body("FREQ"):
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                freqs.append(_to_float(s.split()[0]))
+            except ValueError:
+                logging.warning("Molden: unreadable [FREQ] value %r", line)
+        if not freqs:
+            return
+        modes = [{"freq": f, "ir": 0.0, "raman": 0.0, "vector": []} for f in freqs]
+
+        n_atoms = len(self.data["atoms"])
+        fr_atoms, fr_coords = self._read_fr_coord()
+        if fr_atoms and len(fr_atoms) != n_atoms:
+            # The vibrations belong to [FR-COORD]; show that geometry.
+            self.data["atoms"], self.data["coords"] = fr_atoms, fr_coords
+            n_atoms = len(fr_atoms)
+        elif fr_atoms:
+            self.data["coords"] = fr_coords
+
+        current = None
+        for line in self._body("FR-NORM-COORD"):
+            parts = line.split()
+            if not parts:
+                continue
+            if parts[0].lower().startswith("vib"):
+                try:
+                    current = int(parts[-1]) - 1
+                except ValueError:
+                    current = None
+                continue
+            if current is None or not 0 <= current < len(modes) or len(parts) < 3:
+                continue
+            try:
+                modes[current]["vector"].append(
+                    tuple(_to_float(p) for p in parts[:3])
+                )
+            except ValueError:
+                logging.warning("Molden: unreadable [FR-NORM-COORD] row %r", line)
+        for mode in modes:
+            if mode["vector"] and len(mode["vector"]) != n_atoms:
+                self.data["warnings"].append(
+                    f"Mode at {mode['freq']:.1f} cm-1 has {len(mode['vector'])} "
+                    f"displacements for {n_atoms} atoms; it is not animated."
+                )
+                mode["vector"] = []
+
+        ints = []
+        for line in self._body("INT"):
+            parts = line.split()
+            if not parts:
+                continue
+            try:
+                ints.append([_to_float(p) for p in parts])
+            except ValueError:
+                logging.warning("Molden: unreadable [INT] row %r", line)
+        for mode, row in zip(modes, ints):
+            mode["ir"] = row[0]
+            if len(row) > 1:
+                mode["raman"] = row[1]
+        self.data["frequencies"] = modes
+
+    def parse_trajectory(self):
+        """[GEOMETRIES] XYZ frames, paired with [GEOCONV] energies."""
+        energies = []
+        conv = {}
+        current = None
+        for line in self._body("GEOCONV"):
+            s = line.strip()
+            if not s:
+                continue
+            try:
+                val = _to_float(s.split()[0])
+            except ValueError:
+                current = s.split()[0].lower()
+                conv[current] = []
+                continue
+            if current is not None:
+                conv[current].append(val)
+        energies = conv.get("energy", [])
+
+        frames = []
+        if "GEOMETRIES" in self.sections and "zmat" not in self._args(
+            "GEOMETRIES"
+        ).lower():
+            body = self._body("GEOMETRIES")
+            i = 0
+            while i < len(body):
+                s = body[i].strip()
+                if not s:
+                    i += 1
+                    continue
+                try:
+                    count = int(s.split()[0])
+                except ValueError:
+                    i += 1
+                    continue
+                atoms, coords = [], []
+                for row in body[i + 2 : i + 2 + count]:
+                    parts = row.split()
+                    try:
+                        coords.append([_to_float(p) for p in parts[1:4]])
+                    except (IndexError, ValueError):
+                        break
+                    atoms.append(_element_symbol(parts[0], None))
+                if len(atoms) == count:
+                    frames.append((atoms, coords))
+                i += 2 + count
+
+        steps = []
+        for k, (atoms, coords) in enumerate(frames):
+            step_conv = {
+                name: vals[k] for name, vals in conv.items() if k < len(vals)
+            }
+            steps.append(
+                {
+                    "type": "opt_cycle",
+                    "scan_step_id": None,
+                    "step": k + 1,
+                    "energy": energies[k] if k < len(energies) else None,
+                    "atoms": atoms,
+                    "coords": coords,
+                    "convergence": step_conv,
+                    "gradients": [],
+                }
+            )
+        if steps and all(s["energy"] is None for s in steps):
+            for s in steps:
+                s["energy"] = 0.0
+        self.data["scan_steps"] = steps
+        if not self.data["atoms"] and steps:
+            self.data["atoms"] = list(steps[-1]["atoms"])
+            self.data["coords"] = [list(c) for c in steps[-1]["coords"]]
+        if energies:
+            self.data["scf_energy"] = energies[-1]
+
+    def derive_charge_and_mult(self):
+        """Charge from nuclear charge minus electrons; multiplicity from spin counts.
+
+        A Molden file records neither. With an ECP the electron count lacks
+        the core, which shows up as an implausibly large charge; the charge
+        is then left at 0 and marked unknown.
+        """
+        mos = self.data["orbital_energies"]
+        if not mos:
+            return
+        n_alpha = sum(o["occ"] for o in mos if o["spin"] in ("alpha",))
+        n_beta = sum(o["occ"] for o in mos if o["spin"] == "beta")
+        n_restricted = sum(o["occ"] for o in mos if o["spin"] == "restricted")
+        if self.data["is_unrestricted"]:
+            electrons = n_alpha + n_beta
+            self.data["mult"] = int(round(abs(n_alpha - n_beta))) + 1
+        else:
+            electrons = n_restricted
+            singly = sum(1 for o in mos if 0.1 < o["occ"] < 1.9)
+            self.data["mult"] = singly + 1
+        zsum = sum(self.data["atomic_numbers"])
+        charge = int(round(zsum - electrons))
+        if self.data["atomic_numbers"] and abs(charge) <= 4:
+            self.data["charge"] = charge
+            self.data["charge_known"] = True

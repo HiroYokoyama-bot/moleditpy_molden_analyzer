@@ -1,4 +1,4 @@
-"""Entry point for ``moleditpy -r orca_result_analyzer`` and ``python -m``."""
+"""Entry point for ``moleditpy -r molden_analyzer`` and ``python -m``."""
 
 import sys
 

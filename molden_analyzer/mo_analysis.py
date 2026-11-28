@@ -257,12 +257,6 @@ class MODialog(QDialog):
         self.lbl_warning.setVisible(False)
         warn_layout.addWidget(self.lbl_warning)
 
-        self.btn_copy_input = QPushButton("Copy Input")
-        self.btn_copy_input.setFixedWidth(80)
-        self.btn_copy_input.setVisible(False)
-        self.btn_copy_input.clicked.connect(self.copy_orca_input)
-        warn_layout.addWidget(self.btn_copy_input)
-
         vis_layout.addLayout(warn_layout)
 
         layout.addWidget(vis_grp)
@@ -590,27 +584,27 @@ class MODialog(QDialog):
             except (KeyError, IndexError) as e:
                 logging.warning("MO: could not check mo_coeffs for key %r: %s", key, e)
 
-        self.btn_vis.setEnabled(has_coeffs)
+        parser = getattr(self.parent_dlg, "parser", None)
+        data = getattr(parser, "data", None) or {}
+        has_basis = bool(data.get("basis_set_shells"))
+        self.btn_vis.setEnabled(has_coeffs and has_basis)
         if items and not has_coeffs:
             self.btn_vis.setToolTip(
                 f"No coefficients available for MO {items[0].text(0)}"
             )
             self.lbl_warning.setText(
-                "<b>Coefficients Missing.</b> Required Input:"
-                "<pre style='margin-top:0; margin-bottom:0;'>%output<br>  Print[P_Basis] 2<br>  Print[P_Mos] 1<br>end</pre>"
+                "<b>Coefficients missing</b> for this orbital in the [MO] section."
             )
             self.lbl_warning.setVisible(True)
-            self.btn_copy_input.setVisible(True)
+        elif items and not has_basis:
+            self.btn_vis.setToolTip("This file has no [GTO] basis set section")
+            self.lbl_warning.setText(
+                "<b>No [GTO] section.</b> Orbitals can be listed but not drawn."
+            )
+            self.lbl_warning.setVisible(True)
         else:
             self.btn_vis.setToolTip("")
             self.lbl_warning.setVisible(False)
-            self.btn_copy_input.setVisible(False)
-
-    def copy_orca_input(self):
-        """Copy the ORCA %output block needed for MO coefficients to the clipboard."""
-        text = "%output\n  Print[P_Basis] 2\n  Print[P_Mos] 1\nend"
-        QApplication.clipboard().setText(text)
-        notify(self, "ORCA Input block copied to clipboard.", 5000)
 
     def get_engine(self):
         """Build a BasisSetEngine from the parser's basis set, or None on failure."""
@@ -642,6 +636,7 @@ class MODialog(QDialog):
 
                 d = {
                     "type": s.get("l", s.get("type", 0)),
+                    "pure": s.get("pure", True),
                     "center": center_bohr,
                     "exps": np.array(s["exps"]),
                     "coeffs": np.array(s["coeffs"]),
@@ -916,7 +911,7 @@ class MODialog(QDialog):
         # Prepare Data
         raw_coeffs = [x["coeff"] for x in mo_data_coeffs["coeffs"]]
 
-        # ORCA prints one coefficient per basis function, so a mismatch means
+        # [MO] holds one coefficient per basis function, so a mismatch means
         # the basis set we rebuilt is not the one the coefficients belong to
         # -- typically a shell the parser did not recognise. min()-truncating
         # the vector used to hide that: after a dropped shell every remaining
@@ -947,7 +942,7 @@ class MODialog(QDialog):
 
         out_path = self.get_cube_path(display_id)
         if not out_path:
-            out_path = os.path.join(tempfile.gettempdir(), f"orca_mo_{display_id}.cube")
+            out_path = os.path.join(tempfile.gettempdir(), f"molden_mo_{display_id}.cube")
         else:
             # Lazy directory creation: create it now if it doesn't exist
             out_dir = os.path.dirname(out_path)

@@ -10,6 +10,17 @@ vibrational modes as arrows and animation, and optimization geometries step by s
 Molden files are written by many programs: ORCA (`orca_2mkl name -molden`), Psi4,
 PySCF, Molpro, xtb, Turbomole and others.
 
+## Screenshots
+
+![Molden Analyzer panel with an ORCA-written formaldehyde Molden file loaded](img/main.png)
+
+| ![MO Analysis: orbital list for formaldehyde, def2-TZVP](img/mo.png) | ![Frequency analysis: normal modes with IR intensities](img/freq.png) |
+|---|---|
+| ![Geometry steps: energy profile across an optimization](img/opt.png) | |
+
+In MoleditPy the panel opens beside the 3D viewer, and the MO, frequency and
+geometry-step windows draw their orbitals, mode arrows and structures into it.
+
 ## What it reads
 
 | Section | Used for |
@@ -28,9 +39,9 @@ automatically: contraction coefficients given for normalized primitives or with
 the primitive norm folded in (as `orca_2mkl` writes them), and the inverted signs
 `orca_2mkl` uses for the f(±3) and g(±3, ±4) components.
 
-A Molden file records neither the charge nor the multiplicity. The plugin derives
-them from the nuclear charges and orbital occupations; with an ECP the charge is
-reported as unknown.
+A Molden file records neither the charge nor the multiplicity, and the plugin
+does not estimate them: both are reported as unknown, and no bond orders are
+assigned for an invented charge. What the plugin shows is what the file records.
 
 ## Install
 

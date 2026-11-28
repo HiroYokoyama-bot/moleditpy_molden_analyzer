@@ -1,5 +1,7 @@
 """Shared helpers: atomic JSON save, default export paths and host status-bar notify."""
 
+from __future__ import annotations
+
 import json
 import logging
 import os
@@ -103,11 +105,13 @@ def normalize_atom_symbol(raw: str) -> str:
     return sym
 
 
-def determine_bonds_without_dummies(mol, charge: int = 0, bond_orders: bool = True):
+def determine_bonds_without_dummies(mol, charge: int | None = 0, bond_orders: bool = True):
     """Run RDKit bond determination on *mol* (an RWMol), skipping dummy atoms.
 
     Non-fatal: failures are logged. Pass bond_orders=False during animation
-    playback to avoid per-frame latency.
+    playback to avoid per-frame latency. Pass charge=None when the source
+    does not record a charge (Molden files never do): bond orders are then
+    not assigned at all, rather than assigned for an invented charge.
     """
     try:
         from rdkit import Chem
@@ -138,7 +142,7 @@ def determine_bonds_without_dummies(mol, charge: int = 0, bond_orders: bool = Tr
 
         # Bond determination on the sub-molecule
         rdDetermineBonds.DetermineConnectivity(sub)
-        if bond_orders:
+        if bond_orders and charge is not None:
             try:
                 rdDetermineBonds.DetermineBondOrders(sub, charge=charge)
             except (RuntimeError, ValueError) as e:

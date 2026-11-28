@@ -1,7 +1,7 @@
 # How molecular orbitals are evaluated
 
-Reference for `orca_result_analyzer/mo_engine.py`, which turns the basis set
-and MO coefficients parsed out of an ORCA output file into values on a 3-D
+Reference for `molden_analyzer/mo_engine.py`, which turns the basis set
+and MO coefficients parsed out of a Molden file into values on a 3-D
 grid, and then into a Gaussian cube file.
 
 The intent is that anyone changing this file can check their work against
@@ -16,9 +16,9 @@ A molecular orbital is a linear combination of atom-centred basis functions:
 psi_i(r) = sum_mu  C[mu][i] * phi_mu(r)
 ```
 
-`C` comes from ORCA's `MOLECULAR ORBITALS` block (`parser.parse_mo_coeffs`),
-and each `phi_mu` is a contracted Gaussian built from the `BASIS SET IN INPUT
-FORMAT` block (`parser.parse_basis_set`). `BasisSetEngine.evaluate_mo_on_grid`
+`C` comes from the Molden `[MO]` section (`parser.parse_mo_coeffs`),
+and each `phi_mu` is a contracted Gaussian built from the `[GTO]` section
+(`parser.parse_basis_set`). `BasisSetEngine.evaluate_mo_on_grid`
 sums that expression over every grid point.
 
 Everything below is about getting `phi_mu` exactly right. Getting it *nearly*
@@ -66,18 +66,19 @@ its components. `_precompute_shells` folds the contraction coefficients, the
 per-primitive `N`, and the component weight into a single coefficient array,
 so evaluation is a dot product against `exp(-alpha_k r^2)` per shell.
 
-Components per shell type, in the order ORCA emits them:
+Components per shell type, in Molden order:
 
 | type | shell | count | order |
 |---|---|---|---|
 | 0 | S | 1 | — |
-| 1 | P | 3 | pz, px, py |
+| 1 | P | 3 | px, py, pz |
 | 2 | D (spherical) | 5 | m = 0, +1, −1, +2, −2 |
 | 3 | F (spherical) | 7 | m = 0, +1, −1, +2, −2, +3, −3 |
 | 4 | G (spherical) | 9 | m = 0, +1, −1, …, +4, −4 |
 
-ORCA writes spherical (`5D`/`7F`) functions for d and above in standard
-output; the engine assumes this.
+Spherical (`5D`/`7F`) functions for d and above are what the engine
+evaluates here; Cartesian shells are expanded in their own component
+order by the parser's labels.
 
 ## Refusing what cannot be rendered exactly
 
@@ -88,8 +89,8 @@ rather than skipping the shell: skipping left `start_idx` unset and
 coefficient vector — a silently wrong orbital with nothing on screen to say
 so.
 
-`mo_analysis` adds a second, broader guard. ORCA prints one coefficient per
-basis function, so if `len(coeffs) != engine.n_basis` the basis set that was
+`mo_analysis` adds a second, broader guard. A Molden file holds one
+coefficient per basis function, so if `len(coeffs) != engine.n_basis` the basis set that was
 rebuilt is not the one the coefficients belong to — most often a shell
 `parser.parse_basis_set` did not recognise, since it only matches the letters
 `S P D F G`. That mismatch used to be absorbed by `min(len(raw), n_basis)`,
@@ -146,7 +147,8 @@ were hand-derived and wrong in two different ways.
 
 ## Historical bugs
 
-Both were fixed in v3.12.0. They are recorded here because both were live for
+Both were fixed in the ORCA Result Analyzer's v3.12.0, before this engine
+was copied here. They are recorded here because both were live for
 a long time and neither was visually obvious.
 
 - **f shells** used one hand-typed scalar per component, applied to

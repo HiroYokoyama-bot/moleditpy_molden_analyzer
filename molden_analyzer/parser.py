@@ -138,9 +138,11 @@ class MoldenParser:
             "atoms": [],
             "coords": [],
             "atomic_numbers": [],
-            "charge": 0,
-            "mult": 1,
-            "charge_known": False,
+            # A Molden file records neither the charge nor the multiplicity,
+            # and neither is estimated from the occupations: both stay None
+            # (not recorded) so nothing downstream treats a guess as data.
+            "charge": None,
+            "mult": None,
             "basis_set_shells": [],
             "pure": {"d": False, "f": False, "g": False},
             "n_basis": 0,
@@ -168,7 +170,6 @@ class MoldenParser:
         ("parse_mo_coeffs", "Reading molecular orbitals"),
         ("parse_frequencies", "Reading vibrational modes"),
         ("parse_trajectory", "Reading geometry steps"),
-        ("derive_charge_and_mult", "Working out charge and multiplicity"),
     )
 
     def load_from_memory(self, content, filename="", progress=None):
@@ -237,7 +238,11 @@ class MoldenParser:
         """Title and, where it says so, the program that wrote the file."""
         title = " ".join(t.strip() for t in self._body("TITLE") if t.strip())
         self.data["title"] = title
-        low = title.lower()
+        # Some writers put their banner on the line after [Molden Format]
+        # instead of in [Title] (PySCF writes "made by pyscf ..." there and
+        # has no [Title] at all), so the program search covers both.
+        banner = " ".join(t.strip() for t in self._body("MOLDEN FORMAT") if t.strip())
+        low = f"{title} {banner}".lower()
         for key, name in (
             ("orca", "ORCA"),
             ("psi4", "Psi4"),
@@ -261,8 +266,13 @@ class MoldenParser:
         """[Atoms] (Angs or AU), falling back to [FR-COORD] for vibration-only files."""
         atoms, coords, zs = [], [], []
         if "ATOMS" in self.sections:
-            unit = self._args("ATOMS").lower()
-            scale = BOHR_TO_ANG if unit.startswith("au") or "bohr" in unit else 1.0
+            # The spec writes the unit in parentheses, "[Atoms] (AU)" or
+            # "[Atoms] (Angs)" (PySCF and Psi4 do exactly that); writers
+            # also use the bare forms. Strip everything non-alphabetic
+            # before comparing, or "(AU)" never matches and Bohr
+            # coordinates are silently read as Angstrom (1.89x too large).
+            unit = re.sub(r"[^a-z]", "", self._args("ATOMS").lower())
+            scale = BOHR_TO_ANG if unit in ("au", "bohr", "bohrs") else 1.0
             for line in self._body("ATOMS"):
                 parts = line.split()
                 if len(parts) < 6:
@@ -474,10 +484,15 @@ class MoldenParser:
                 key, _, val = s.partition("=")
                 key = key.strip().lower()
                 val = val.strip()
-                if cur is None or cur["_has_coeffs"]:
+                # A new orbital starts when a header key repeats: keying the
+                # split only on "coefficients seen" merges an orbital that
+                # has no coefficients (writers may omit them) into the next
+                # one, silently dropping its energy and occupation.
+                if cur is None or key in cur["_keys"]:
                     cur = {"sym": "", "energy": 0.0, "spin": "alpha", "occ": 0.0,
-                           "coeffs": {}, "_has_coeffs": False}  # fmt: skip
+                           "coeffs": {}, "_has_coeffs": False, "_keys": set()}  # fmt: skip
                     orbitals.append(cur)
+                cur["_keys"].add(key)
                 if key == "sym":
                     cur["sym"] = val
                 elif key == "ene":
@@ -683,38 +698,12 @@ class MoldenParser:
                     "gradients": [],
                 }
             )
-        if steps and all(s["energy"] is None for s in steps):
-            for s in steps:
-                s["energy"] = 0.0
+        # Steps without a [GEOCONV] energy keep energy=None: the file does
+        # not record one, and inventing 0.0 would surface as a real energy
+        # in the JSON output and in exported XYZ comments.
         self.data["scan_steps"] = steps
         if not self.data["atoms"] and steps:
             self.data["atoms"] = list(steps[-1]["atoms"])
             self.data["coords"] = [list(c) for c in steps[-1]["coords"]]
         if energies:
             self.data["scf_energy"] = energies[-1]
-
-    def derive_charge_and_mult(self):
-        """Charge from nuclear charge minus electrons; multiplicity from spin counts.
-
-        A Molden file records neither. With an ECP the electron count lacks
-        the core, which shows up as an implausibly large charge; the charge
-        is then left at 0 and marked unknown.
-        """
-        mos = self.data["orbital_energies"]
-        if not mos:
-            return
-        n_alpha = sum(o["occ"] for o in mos if o["spin"] in ("alpha",))
-        n_beta = sum(o["occ"] for o in mos if o["spin"] == "beta")
-        n_restricted = sum(o["occ"] for o in mos if o["spin"] == "restricted")
-        if self.data["is_unrestricted"]:
-            electrons = n_alpha + n_beta
-            self.data["mult"] = int(round(abs(n_alpha - n_beta))) + 1
-        else:
-            electrons = n_restricted
-            singly = sum(1 for o in mos if 0.1 < o["occ"] < 1.9)
-            self.data["mult"] = singly + 1
-        zsum = sum(self.data["atomic_numbers"])
-        charge = int(round(zsum - electrons))
-        if self.data["atomic_numbers"] and abs(charge) <= 4:
-            self.data["charge"] = charge
-            self.data["charge_known"] = True

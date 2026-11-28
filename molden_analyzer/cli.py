@@ -78,10 +78,14 @@ def summary_lines(path, data):
         lines.append(f"Title:       {data['title']}")
     atoms = data.get("atoms") or []
     if atoms:
-        charge = data.get("charge", 0) if data.get("charge_known") else "unknown"
+        # A Molden file records neither the charge nor the multiplicity;
+        # both are reported as unknown rather than estimated.
+        charge = data.get("charge")
+        mult = data.get("mult")
         lines.append(
             f"Molecule:    {_formula(atoms)}, {len(atoms)} atoms, "
-            f"charge {charge}, multiplicity {data.get('mult', 1)}"
+            f"charge {charge if charge is not None else 'unknown'}, "
+            f"multiplicity {mult if mult is not None else 'unknown'}"
         )
     shells = data.get("basis_set_shells") or []
     if shells:

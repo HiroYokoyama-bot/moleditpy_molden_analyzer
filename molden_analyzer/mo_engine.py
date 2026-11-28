@@ -244,7 +244,7 @@ class BasisSetEngine:
         # Spherical d in Molden order m = 0, +1, -1, +2, -2:
         # d0 (3z2-r2), d+1 (xz), d-1 (yz), d+2 (x2-y2), d-2 (xy).
         # Checked point by point against ORCA's own cube output, see
-        # tests/test_molden_reference.py.
+        # tests/test_mo_cube_reference.py.
 
         sph_d = [
             [

@@ -39,7 +39,7 @@ class Summary(unittest.TestCase):
         code, out, err = _run("parse", _sample("h2co_tzvp.molden.input"))
         self.assertEqual(code, 0, err)
         self.assertIn("Written by:  ORCA", out)
-        self.assertIn("Molecule:    CH2O, 4 atoms, charge 0, multiplicity 1", out)
+        self.assertIn("Molecule:    CH2O, 4 atoms, charge unknown, multiplicity unknown", out)
         self.assertIn("Basis:       74 functions, 30 shells (SPDF)", out)
         self.assertIn("Orbitals:    74 (restricted)", out)
         self.assertIn("HOMO/LUMO:   -7.527 / -1.549 eV", out)
@@ -47,14 +47,14 @@ class Summary(unittest.TestCase):
     def test_qzvp_includes_g_shells(self):
         code, out, err = _run("parse", _sample("h2o_qzvp.molden.input"))
         self.assertEqual(code, 0, err)
-        self.assertIn("Molecule:    H2O, 3 atoms, charge 0, multiplicity 1", out)
+        self.assertIn("Molecule:    H2O, 3 atoms, charge unknown, multiplicity unknown", out)
         self.assertIn("Basis:       117 functions, 37 shells (SPDFG)", out)
         self.assertIn("Orbitals:    117 (restricted)", out)
 
     def test_unrestricted_triplet_ch2(self):
         code, out, err = _run("parse", _sample("ch2_triplet_tzvp.molden.input"))
         self.assertEqual(code, 0, err)
-        self.assertIn("Molecule:    CH2, 3 atoms, charge 0, multiplicity 3", out)
+        self.assertIn("Molecule:    CH2, 3 atoms, charge unknown, multiplicity unknown", out)
         self.assertIn("Orbitals:    86 (unrestricted)", out)
         sections = out.rsplit("Sections:", 1)[1]
         self.assertIn("MOLDEN FORMAT", sections)
@@ -80,7 +80,7 @@ class Json(unittest.TestCase):
             "mult",
         )
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out), {"n_basis": 43, "mult": 3})
+        self.assertEqual(json.loads(out), {"n_basis": 43, "mult": None})
 
     def test_an_unknown_section_lists_the_available_ones(self):
         code, out, err = _run(

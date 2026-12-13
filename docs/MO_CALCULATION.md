@@ -78,7 +78,7 @@ Writers either store contraction coefficients for unit-normalized primitives or 
 
 ### `orca_2mkl` spherical sign convention (`ORCA_INVERTED_COMPONENTS`)
 
-`orca_2mkl` writes `m = ±3` (for `l >= 3`) and `m = ±4` (for `l >= 4`, including `h` at `l = 5` and `i` at `l = 6`, while `m = ±5, ±6` are **not** inverted) with the opposite sign to standard real solid harmonics. When the file is recognized as ORCA output, `parser.py` negates those components using the same `ORCA_INVERTED_COMPONENTS` table as the ORCA analyzer.
+`orca_2mkl` writes `m = ±3` (for `l >= 3`) and `m = ±4` (for `l >= 4`, including `h` at `l = 5` and `i` at `l = 6`, while `m = ±5, ±6` are **not** inverted) with the opposite sign to standard real solid harmonics. When the file is recognized as ORCA output, `parser.py` negates those components using the same `ORCA_INVERTED_COMPONENTS` table as the ORCA analyzer (see also [PySCF #2352](https://github.com/pyscf/pyscf/issues/2352)).
 
 *(Upstream writer note: PySCF's `pyscf.tools.molden` sets `IGNORE_H = True` by default and omits all `l >= 5` shells from `.molden` files, whereas `orca_2mkl` writes spherical `h` and `i` shells in full.)*
 
@@ -92,7 +92,7 @@ ORCA, PySCF, Molpro, and Molden write MO coefficients for unit-normalized Cartes
 | CFOUR | Every component normalized like the all-different one (`xy`, `xyz`, `xxyz`) |
 | Psi4 `<= 1.3.2` | Every component normalized like `x^l` |
 
-`coefficient_conventions.py` builds the analytic overlap matrix `S` of the engine's functions and evaluates `<psi|psi> = c^T S c` over up to 60 orbitals. If standard normalization satisfies `|<psi|psi> - 1| <= 1e-3`, it is kept; otherwise the best-fitting convention meeting that tolerance is applied once per file in `MODialog._coefficient_factors` (or a warning is shown if none fits).
+`coefficient_conventions.py` builds the analytic overlap matrix `S` of the engine's functions and evaluates `<psi|psi> = c^T S c` over up to 60 orbitals. If standard normalization satisfies `|<psi|psi> - 1| <= 1e-3`, it is kept; otherwise the best-fitting convention meeting that tolerance is applied once per file in `MODialog._coefficient_factors` (or a warning is shown if none fits). See also [Psi4 #1973](https://github.com/psi4/psi4/issues/1973) and [IOData #261](https://github.com/theochem/iodata/issues/261) on writer-dependent Cartesian Molden normalizations.
 
 ### Symmetry-ordered `[MO]` and `[FR-COORD]`
 

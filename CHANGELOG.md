@@ -3,6 +3,12 @@
 Compiled from the GitHub release notes, pull requests and git history. Dates
 are those of the GitHub releases.
 
+## 1.0.0 — 2026-12-13
+
+First stable release. Code and behaviour are identical to `0.4.0` (no new breaking changes); graduating from `0.x` marks the completion of the full correctness audit, multi-writer Cartesian/spherical convention verification, and `s`–`i` (`cc-pV6Z`) reference cube verification.
+
+Users upgrading from `0.x` versions earlier than `0.3.2` should review the **Wrong results** entries below (especially symmetry-ordered `[MO]` HOMO/LUMO labels, `[FR-COORD]` vs `[Atoms]` separation, Turbomole/CFOUR/Psi4 Cartesian `d`/`f`/`g` coefficient scaling, ECP element detection, and `orca_2mkl` `l = 3..6` sign conversion) and regenerate affected cubes or figures.
+
 ## 0.4.0 — 2026-12-12
 
 - **Spherical h (`l=5`) and i (`l=6`) shells in the MO window.** Molden files containing h and i functions (such as `orca_2mkl` `cc-pV5Z` and `cc-pV6Z` outputs) are now evaluated in 3D, with `orca_2mkl`'s `m = ±3, ±4` sign inversion extended to `l = 5` and `l = 6` and verified by analytic `C^T S C = I` and point-by-point against `orca_plot` and PySCF cubes (`tests/test_mo_reference_molden_high_l.py`). Shells beyond i (`l >= 7`) raise `UnsupportedBasisError`.

@@ -4,6 +4,7 @@
 [![MoleditPy](https://img.shields.io/badge/MoleditPy->=5.0.0-3577F7)](https://github.com/HiroYokoyama/python_molecular_editor)
 [![GitHub tag](https://img.shields.io/github/v/tag/HiroYokoyama/moleditpy_molden_analyzer?label=version)](https://github.com/HiroYokoyama/moleditpy_molden_analyzer/tags)
 [![GitHub Downloads](https://img.shields.io/github/downloads/HiroYokoyama/moleditpy_molden_analyzer/total)](https://github.com/HiroYokoyama/moleditpy_molden_analyzer/releases)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25159018.svg)](https://doi.org/10.5281/zenodo.25159018)
 
 A plugin for MoleditPy that reads Molden files (`.molden`, `.molden.input`, `.mold`)
 and shows them beside the MoleditPy window: molecular orbitals as isosurfaces,

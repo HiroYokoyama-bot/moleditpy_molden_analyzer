@@ -3,6 +3,10 @@
 Compiled from the GitHub release notes, pull requests and git history. Dates
 are those of the GitHub releases.
 
+## 1.0.2 — 2026-12-14
+
+- Metadata release: Zenodo DOI badge added to the README. No code or behaviour changes.
+
 ## 1.0.1 — 2026-12-14
 
 - Metadata release: Zenodo DOI archiving enabled. No code or behaviour changes.

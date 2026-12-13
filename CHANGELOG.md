@@ -3,6 +3,10 @@
 Compiled from the GitHub release notes, pull requests and git history. Dates
 are those of the GitHub releases.
 
+## 1.0.1 — 2026-12-14
+
+- Metadata release: Zenodo DOI archiving enabled. No code or behaviour changes.
+
 ## 1.0.0 — 2026-12-13
 
 First stable release. Code and behaviour are identical to `0.4.0` (no new breaking changes); graduating from `0.x` marks the completion of the full correctness audit, multi-writer Cartesian/spherical convention verification, and `s`–`i` (`cc-pV6Z`) reference cube verification.

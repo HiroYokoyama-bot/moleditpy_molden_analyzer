@@ -38,6 +38,7 @@ from .settings import load_section, save_section
 import logging
 
 try:
+    from . import mo_engine as _mo_engine
     from .mo_engine import (
         CANCELLED,
         BasisSetEngine,
@@ -45,10 +46,14 @@ try:
         UnsupportedBasisError,
         read_generation_settings,
     )
-    from .coefficient_conventions import detect_coefficient_convention
+    from .coefficient_conventions import (
+        detect_coefficient_convention,
+        to_canonical_coefficients,
+    )
     from .vis import CubeVisualizer
 except ImportError:
     try:
+        import mo_engine as _mo_engine
         from mo_engine import (
             CANCELLED,
             BasisSetEngine,
@@ -56,18 +61,28 @@ except ImportError:
             UnsupportedBasisError,
             read_generation_settings,
         )
-        from coefficient_conventions import detect_coefficient_convention
+        from coefficient_conventions import (
+            detect_coefficient_convention,
+            to_canonical_coefficients,
+        )
         from vis import CubeVisualizer
     except ImportError:
+        _mo_engine = None
         CANCELLED = "Cancelled"
         BasisSetEngine = None
         CalcWorker = None
         CubeVisualizer = None
         detect_coefficient_convention = None
+        to_canonical_coefficients = None
         read_generation_settings = None
 
         class UnsupportedBasisError(ValueError):
             """Stand-in so the except clause stays valid without the engine."""
+
+if _mo_engine is not None:
+    # mo_engine.py is byte-identical across the analyzers; the name stamped
+    # into cube files is assigned here, at the import site.
+    _mo_engine.ANALYZER_NAME = "Molden Analyzer"
 
 
 try:
@@ -623,9 +638,12 @@ class MODialog(QDialog):
                 # Convert Angstrom -> Bohr
                 center_bohr = center_ang / BOHR_TO_ANG
 
+                l_val = s.get("l", s.get("type", 0))
                 d = {
-                    "type": s.get("l", s.get("type", 0)),
-                    "pure": s.get("pure", True),
+                    "type": l_val,
+                    # The parser's per-shell "pure" flag in the engine's
+                    # terms: Cartesian monomials for L >= 2 when not pure.
+                    "cartesian": bool(l_val >= 2 and not s.get("pure", True)),
                     "center": center_bohr,
                     "exps": np.array(s["exps"]),
                     "coeffs": np.array(s["coeffs"]),
@@ -661,7 +679,9 @@ class MODialog(QDialog):
         if detect_coefficient_convention is not None:
             try:
                 vectors = [
-                    [c["coeff"] for c in mo["coeffs"]]
+                    to_canonical_coefficients(
+                        engine, [c["coeff"] for c in mo["coeffs"]]
+                    )
                     for mo in data.get("mo_coeffs", {}).values()
                 ]
                 convention, factors, dev = detect_coefficient_convention(
@@ -984,8 +1004,10 @@ class MODialog(QDialog):
             self.process_generation_queue()
             return
 
-        dense_vec = np.array(raw_coeffs, dtype=float) * self._coefficient_factors(
-            engine
+        # Molden order -> the engine's canonical order (Cartesian f slices
+        # move), then the writer-convention factors for that order.
+        dense_vec = to_canonical_coefficients(engine, raw_coeffs) * (
+            self._coefficient_factors(engine)
         )
 
         if np.sum(np.abs(dense_vec)) < 1e-9:

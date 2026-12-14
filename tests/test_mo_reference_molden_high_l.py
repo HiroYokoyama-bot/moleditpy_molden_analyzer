@@ -73,7 +73,7 @@ def _parse_and_engine(job):
             "center": np.array(s["origin"], dtype=float) / _BOHR,
             "exps": np.array(s["exps"], dtype=float),
             "coeffs": np.array(s["coeffs"], dtype=float),
-            "pure": bool(s.get("pure", True)),
+            "cartesian": bool(s["l"] >= 2 and not s.get("pure", True)),
         }
         for s in parser.data["basis_set_shells"]
     ]

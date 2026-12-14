@@ -85,6 +85,9 @@ def _load_mo_engine():
 
 
 _mod = _load_mo_engine()
+# Byte-identical across the analyzers; mo_analysis assigns the cube
+# stamp name at its import site, as here.
+_mod.ANALYZER_NAME = "Molden Analyzer"
 CubeWriter = _mod.CubeWriter
 read_generation_settings = _mod.read_generation_settings
 BasisSetEngine = _mod.BasisSetEngine

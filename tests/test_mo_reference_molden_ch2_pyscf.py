@@ -424,7 +424,12 @@ class TestCartesianPySCF(_Base):
     def test_orbitals_are_orthonormal_in_the_standard_convention(self):
         engine = self.path.engine()
         s = C.overlap_matrix(engine)
-        cmat = _vectors(self.parser.data, "restricted")
+        cmat = np.array(
+            [
+                C.to_canonical_coefficients(engine, v)
+                for v in _vectors(self.parser.data, "restricted")
+            ]
+        )
         dev = float(np.abs(cmat @ s @ cmat.T - np.eye(65)).max())
         self.assertLess(dev, ORTHO_TOL, f"max |C S C^T - 1| = {dev:.3e}")
 
@@ -493,8 +498,12 @@ class TestCartesianPySCFRewritten(unittest.TestCase):
                     for mo in parser.data["mo_coeffs"].values():
                         for c, f in zip(mo["coeffs"], factors):
                             c["coeff"] /= f
-                    vectors = list(_vectors(parser.data, "restricted"))
-                    name, _f, dev = C.detect_coefficient_convention(path.engine(), vectors)
+                    engine = path.engine()
+                    vectors = [
+                        C.to_canonical_coefficients(engine, v)
+                        for v in _vectors(parser.data, "restricted")
+                    ]
+                    name, _f, dev = C.detect_coefficient_convention(engine, vectors)
                     self.assertEqual(name, conv)
                     self.assertLess(dev, ORTHO_TOL)
                     cube, _comments = _read_cube("pyscf_h2o_cart", "h2o_ccpvtz_cart_mo57", tmp)

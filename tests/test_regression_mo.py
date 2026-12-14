@@ -42,7 +42,7 @@ def _engine(data):
     shells = [
         {
             "type": s["l"],
-            "pure": s["pure"],
+            "cartesian": s["l"] >= 2 and not s["pure"],
             "center": np.array(s["origin"]) / BOHR_TO_ANG,
             "exps": np.array(s["exps"]),
             "coeffs": np.array(s["coeffs"]),
@@ -53,12 +53,19 @@ def _engine(data):
 
 
 def _matrix(data, spin):
+    """MO coefficient rows in the engine's canonical component order."""
     keys = sorted(
         (k for k, v in data["mo_coeffs"].items() if v["spin"] == spin),
         key=lambda k: int(k.split("_")[0]),
     )
+    eng = _engine(data)
     return np.array(
-        [[c["coeff"] for c in data["mo_coeffs"][k]["coeffs"]] for k in keys]
+        [
+            C.to_canonical_coefficients(
+                eng, [c["coeff"] for c in data["mo_coeffs"][k]["coeffs"]]
+            )
+            for k in keys
+        ]
     )
 
 
@@ -83,6 +90,12 @@ def _gto_text():
 
 
 def _molden(coeff_rows, occs):
+    # Rows are over the engine's canonical functions; the file holds Molden
+    # order. Only the Cartesian f slice (basis functions 10..19 of the
+    # synthetic basis) moves, by the inverse of the canonical permutation.
+    coeff_rows = np.array(coeff_rows, dtype=float)
+    inverse = np.argsort(C.CARTESIAN_F_PERMUTATION)
+    coeff_rows[:, 10:20] = coeff_rows[:, 10:20][:, inverse]
     out = ["[Molden Format]", _ATOMS + _gto_text().rstrip("\n"), "[MO]"]
     for i, (row, occ) in enumerate(zip(coeff_rows, occs)):
         out += [" Sym= A", f" Ene= {-1.0 + 0.1 * i:.4f}", " Spin= Alpha", f" Occup= {occ}"]

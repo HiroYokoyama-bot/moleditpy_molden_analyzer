@@ -107,9 +107,33 @@ def orbital_norms(vectors, overlap):
     return np.einsum("ki,ij,kj->k", vectors, overlap, vectors)
 
 
-#: MO-coefficient factors, per Cartesian component in Molden order, for
-#: writers whose Cartesian d/f/g functions are not the unit-normalized ones
-#: the engine evaluates. Multiplying a coefficient by its factor re-expresses
+#: Canonical component order of a Cartesian f shell, as positions in Molden
+#: order: Molden writes xxx yyy zzz xyy xxy xxz xzz yzz yyz xyz, the shared
+#: engine evaluates xxx yyy zzz xxy xxz xyy yyz xzz yzz xyz. Every other
+#: shell (s/p, spherical d-i, Cartesian d/g) is already in canonical order.
+CARTESIAN_F_PERMUTATION = (0, 1, 2, 4, 5, 3, 8, 6, 7, 9)
+
+
+def to_canonical_coefficients(engine, vector):
+    """One MO coefficient vector in Molden order, reordered for the engine.
+
+    Only Cartesian f slices move (see CARTESIAN_F_PERMUTATION); the input is
+    not modified.
+    """
+    out = np.array(vector, dtype=float)
+    for sh in engine.shells:
+        if sh["type"] == 3 and sh.get("cartesian"):
+            start = sh["start_idx"]
+            out[start : start + 10] = out[start : start + 10][
+                list(CARTESIAN_F_PERMUTATION)
+            ]
+    return out
+
+
+#: MO-coefficient factors, per Cartesian component in the engine's canonical
+#: order, for writers whose Cartesian d/f/g functions are not the
+#: unit-normalized ones the engine evaluates. Multiplying a coefficient by
+#: its factor re-expresses
 #: it over the engine's functions. Each set was established by C^T S C = 1 on
 #: real Molden files from that program; none of them identifies itself.
 CARTESIAN_COEFFICIENT_CONVENTIONS = {
@@ -144,7 +168,7 @@ def _convention_factors(engine, convention):
     """Per-basis-function coefficient factors for one Cartesian convention."""
     factors = np.ones(engine.n_basis)
     for sh in engine.shells:
-        if sh["type"] >= 2 and not sh.get("pure", True):
+        if sh["type"] >= 2 and sh.get("cartesian"):
             comp = convention.get(sh["type"])
             if comp is not None:
                 factors[sh["start_idx"] : sh["start_idx"] + len(comp)] = comp
@@ -154,14 +178,15 @@ def _convention_factors(engine, convention):
 def detect_coefficient_convention(engine, vectors, max_orbitals=60):
     """Which Cartesian convention makes the file's orbitals normalized.
 
-    Returns (name, factors, deviation); *factors* multiply each MO coefficient
-    vector before evaluation. "standard" (all ones) is kept whenever it
-    normalizes the orbitals, and without testing when the basis has no
+    *vectors* are in the engine's canonical component order (see
+    to_canonical_coefficients). Returns (name, factors, deviation);
+    *factors* multiply each MO coefficient vector before evaluation.
+    "standard" (all ones) is kept whenever it normalizes the orbitals, and without testing when the basis has no
     Cartesian d/f/g shell, the only place the writers disagree. "unknown"
     means no convention tried does, and the coefficients are used as written.
     """
     ones = np.ones(engine.n_basis)
-    has_cart = any(sh["type"] >= 2 and not sh.get("pure", True) for sh in engine.shells)
+    has_cart = any(sh["type"] >= 2 and sh.get("cartesian") for sh in engine.shells)
     vecs = [v for v in vectors if len(v) == engine.n_basis]
     if not has_cart or not vecs:
         return "standard", ones, None

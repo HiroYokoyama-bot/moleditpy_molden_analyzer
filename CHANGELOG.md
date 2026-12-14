@@ -3,6 +3,17 @@
 Compiled from the GitHub release notes, pull requests and git history. Dates
 are those of the GitHub releases.
 
+## 1.0.4 — 2026-12-15
+
+- Internal: `mo_engine.py` is now the canonical engine shared byte-identically
+  with the ORCA, Gaussian and GAMESS Result Analyzers (spherical s–i,
+  Cartesian d–i, per-shell `cartesian` flag). Molden conventions are absorbed
+  at the feed boundary: the parser's `pure` flag maps to `cartesian`, and
+  Cartesian f coefficient slices are permuted from Molden order into the
+  engine's canonical order. Cube values are unchanged (before/after
+  comparison on Cartesian and spherical fixtures, max diff at round-off
+  level). (#30)
+
 ## 1.0.3 — 2026-12-14
 
 - Metadata release: added CITATION.cff so Zenodo records list the

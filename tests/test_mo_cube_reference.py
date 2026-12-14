@@ -53,7 +53,7 @@ def _build_engine(data):
         clean.append(
             {
                 "type": s.get("l", s.get("type", 0)),
-                "pure": s.get("pure", True),
+                "cartesian": s.get("l", 0) >= 2 and not s.get("pure", True),
                 "center": center_ang / BOHR_TO_ANG,
                 "exps": np.array(s["exps"]),
                 "coeffs": np.array(s["coeffs"]),

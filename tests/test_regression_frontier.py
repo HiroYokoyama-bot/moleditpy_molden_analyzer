@@ -52,7 +52,7 @@ def _engine(data):
         [
             {
                 "type": s["l"],
-                "pure": s["pure"],
+                "cartesian": s["l"] >= 2 and not s["pure"],
                 "center": np.array(s["origin"]) / BOHR_TO_ANG,
                 "exps": np.array(s["exps"]),
                 "coeffs": np.array(s["coeffs"]),
